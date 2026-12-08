@@ -10,6 +10,13 @@ if (-not (Test-Path -LiteralPath $compiler)) {
     exit 1
 }
 
+# GCC emits UTF-8. Match the Windows console code page and PowerShell's
+# native-command output encoding to the compiler's execution charset.
+& "$env:WINDIR\System32\chcp.com" 65001 > $null
+$utf8 = New-Object System.Text.UTF8Encoding($false)
+[Console]::OutputEncoding = $utf8
+$OutputEncoding = $utf8
+
 $env:Path = 'C:\msys64-codex\ucrt64\bin;' + $env:Path
 $exe = [IO.Path]::ChangeExtension($Source, '.exe')
 & $compiler -std=c++17 -g -O0 -finput-charset=UTF-8 -fexec-charset=UTF-8 $Source -o $exe
@@ -19,7 +26,9 @@ if ($LASTEXITCODE -ne 0) {
 
 if ($Run) {
     & $exe
-    exit $LASTEXITCODE
+    $programExit = $LASTEXITCODE
+    Write-Host ''
+    exit $programExit
 }
 
 exit 0
