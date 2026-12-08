@@ -1,0 +1,25 @@
+param(
+    [Parameter(Mandatory = $true)]
+    [string]$Source,
+    [switch]$Run
+)
+
+$compiler = 'C:\msys64-codex\ucrt64\bin\g++.exe'
+if (-not (Test-Path -LiteralPath $compiler)) {
+    Write-Error "GCC not found at $compiler"
+    exit 1
+}
+
+$env:Path = 'C:\msys64-codex\ucrt64\bin;' + $env:Path
+$exe = [IO.Path]::ChangeExtension($Source, '.exe')
+& $compiler -std=c++17 -g -O0 -finput-charset=UTF-8 -fexec-charset=UTF-8 $Source -o $exe
+if ($LASTEXITCODE -ne 0) {
+    exit $LASTEXITCODE
+}
+
+if ($Run) {
+    & $exe
+    exit $LASTEXITCODE
+}
+
+exit 0
