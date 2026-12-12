@@ -5,24 +5,19 @@
             "name": "Win32 (GCC UCRT64)",
             "compilerPath": "C:/msys64-codex/ucrt64/bin/g++.exe",
             "intelliSenseMode": "windows-gcc-x64",
-            "cppStandard": "c++17",
-            "includePath": [
-                "${workspaceFolder}"
-            ]
-        },
-        {
-            "name": "Win32 (MSVC)",
-            "compilerPath": "C:/Program Files (x86)/Microsoft Visual Studio/18/BuildTools/VC/Tools/MSVC/14.51.36231/bin/Hostx64/x64/cl.exe",
-            "intelliSenseMode": "windows-msvc-x64",
+            "cStandard": "c17",
             "cppStandard": "c++17",
             "includePath": [
                 "${workspaceFolder}/include",
-                "${workspaceFolder}/**",
-                "C:/Program Files (x86)/Microsoft Visual Studio/18/BuildTools/VC/Tools/MSVC/14.51.36231/include",
-                "C:/Program Files (x86)/Windows Kits/10/Include/10.0.26100.0/ucrt",
-                "C:/Program Files (x86)/Windows Kits/10/Include/10.0.26100.0/um",
-                "C:/Program Files (x86)/Windows Kits/10/Include/10.0.26100.0/shared"
-            ]
+                "${workspaceFolder}/**"
+            ],
+            "browse": {
+                "path": [
+                    "${workspaceFolder}/include",
+                    "${workspaceFolder}"
+                ],
+                "limitSymbolsToIncludedHeaders": true
+            }
         }
     ]
 }
