@@ -401,7 +401,14 @@ Result saveAll(const std::string& dataDir,
 }
 ```
 
-C 必须提供：
+C 必须提供 `service_query.h` 和 `ui_menu.h`：
+
+- `service_query.h` 负责学生、考试和成绩的查询、增删改、排序及排名。
+- 新增函数包括 `sortStudentsById`、`sortStudentsByName`、`rankExamBySubject`、`addExam`、`removeExam`、`updateExam`。
+- `removeExam` 和 `updateExam` 必须接收 `const StudentList& students`，用于检查是否已有成绩。
+- 完整函数签名以 `AI开发说明-学生成绩管理系统.md` 第 3.4 节为唯一白名单。
+
+C 的菜单接口：
 
 ```cpp
 namespace ui {

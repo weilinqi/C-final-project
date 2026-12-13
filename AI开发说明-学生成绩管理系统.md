@@ -29,7 +29,7 @@ include/ui_input.h、src/ui_input.cpp、src/main.cpp，
 
 ```text
 我是张梓玥，学号 26123341，角色 C。
-我负责查询、增删改、手写排序、排名、菜单、输入交互和测试用例。
+我负责学生/考试/成绩的查询、增删改、手写排序、排名、菜单、输入交互和测试用例。
 我负责的文件是 include/service_query.h、src/service_query.cpp、
 include/ui_menu.h、src/ui_menu.cpp。
 本次只在你确认我的角色和文件边界后提供帮助，不要替我修改其他成员的文件。
@@ -84,7 +84,7 @@ AI 如果提出新增字段、改函数名、改数据格式或改统计规则�
 | `include/model.h` | 九科常量、科目索引、统一 `Result` | A 韦林琪 | 全员 | 所有模块需要九科编号或返回结果时 |
 | `include/list.h` | 三个结点和三条手写单链表类 | A 韦林琪 | B/C/D | 加载、查询、排序、统计需要遍历或修改数据时 |
 | `include/fileio.h` | 文件加载、保存和 `LoadReport` | B 刘宇晨 | A/C/D | 程序启动加载、退出保存、显示加载结果时 |
-| `include/service_query.h` | 查询、增删改、排序、排名接口 | C 张梓玥 | A/D | 菜单调用业务功能时 |
+| `include/service_query.h` | 学生/考试/成绩的查询、增删改、排序、排名接口 | C 张梓玥 | A/D | 菜单调用业务功能时 |
 | `include/service_stat.h` | 统计结果类型和统计函数 | D 吴宇萱 | A/C | 菜单请求总分/单科统计、趋势、强弱项时 |
 | `include/chart.h` | HTML/SVG 图表导出接口 | D 吴宇萱 | C | 统计完成后需要生成图表时 |
 | `include/ui_input.h` | 安全读取整数和字符串 | A 韦林琪 | C | 菜单读取用户输入、防止非法输入死循环时 |
@@ -411,10 +411,38 @@ void rankExam(const StudentList& students,
               const ExamList& exams,
               const std::string& examId);
 
+Result sortStudentsById(StudentList& students, bool ascending);
+
+Result sortStudentsByName(StudentList& students, bool ascending);
+
+void rankExamBySubject(const StudentList& students,
+                       const ExamList& exams,
+                       const std::string& examId,
+                       SubjectIndex subject);
+
+Result addExam(ExamList& exams,
+               const std::string& id,
+               const std::string& name,
+               const std::string& date,
+               const double fullScores[SUBJECT_COUNT],
+               const bool included[SUBJECT_COUNT]);
+
+Result removeExam(ExamList& exams,
+                  const StudentList& students,
+                  const std::string& id);
+
+Result updateExam(ExamList& exams,
+                  const StudentList& students,
+                  const std::string& id,
+                  const std::string& newName,
+                  const std::string& newDate,
+                  const double fullScores[SUBJECT_COUNT],
+                  const bool included[SUBJECT_COUNT]);
+
 }
 ```
 
-这些函数只能在用户选择对应菜单时调用。查询函数负责输出结果；增删改函数返回 `Result` 表示成功或失败。
+这些函数只能在用户选择对应菜单时调用。查询和排名函数负责输出结果；增删改函数返回 `Result` 表示成功或失败。`removeExam` 和 `updateExam` 必须同时接收 `const StudentList&`，用于检查已有成绩并执行删除/修改约束。
 
 ### 3.5 `include/ui_menu.h`
 
