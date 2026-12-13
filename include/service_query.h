@@ -65,4 +65,32 @@ void rankExam(const StudentList& students,
               const ExamList& exams,
               const std::string& examId);
 
-}
+Result sortStudentsById(StudentList& students, bool ascending);
+
+Result sortStudentsByName(StudentList& students, bool ascending);
+
+void rankExamBySubject(const StudentList& students,
+                       const ExamList& exams,
+                       const std::string& examId,
+                       SubjectIndex subject);
+
+Result addExam(ExamList& exams,
+               const std::string& id,
+               const std::string& name,
+               const std::string& date,
+               const double fullScores[SUBJECT_COUNT],
+               const bool included[SUBJECT_COUNT]);
+
+Result removeExam(ExamList& exams,
+                  const StudentList& students,
+                  const std::string& id);
+
+Result updateExam(ExamList& exams,
+                  const StudentList& students,
+                  const std::string& id,
+                  const std::string& newName,
+                  const std::string& newDate,
+                  const double fullScores[SUBJECT_COUNT],
+                  const bool included[SUBJECT_COUNT]);
+
+} // namespace query
