@@ -1,52 +1,63 @@
-# 编译运行说明
 
-## 当前 M1 可以运行什么
+# B 文件模块编译运行说明
 
-本包只有数据与设计材料，没有 `src/main.cpp`、链表实现和业务实现，不能生成完整成绩管理程序。可运行 `tools/check-fixtures.ps1` 验证样例；该脚本使用 PowerShell，不是课程项目实现，不受 C++ 容器限制影响。
+本次已补齐 include/fileio.h、src/fileio.cpp，并与仓库中真实 model.h、list.h 对齐。所提供 ZIP 不包含 src/list.cpp、src/main.cpp 或 ui_input.cpp；A 的任务说明称其已存在，需从 A 当前工作副本合并。公共接口以最新《A-给B的AI任务说明.md》为准，仓库旧总说明第 3.3 节需由 A 同步。
 
-检查命令（在本包根目录）：
+## 检查样例
+
+在仓库根目录执行，支持 Windows PowerShell 5.1：
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\check-fixtures.ps1
 ```
 
-## 源码合并后的编译步骤
+PowerShell 7 也可使用：
 
-环境要求：支持 C++17 的 GCC/MinGW-w64 或 MSVC；所有源码与数据使用 UTF-8。以下命令是供集成使用的编译模板；当前没有源码，也未在本机发现 PATH 中的 g++、clang++、cmake 或 python，因此没有执行完整程序编译。
+```powershell
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\tools\check-fixtures.ps1
+```
 
-在仓库根目录（包含 include、src、data）打开 PowerShell，先创建输出目录：
+脚本已保存为 UTF-8 BOM。上传时使用文件上传，避免网页复制粘贴后丢失 BOM。数据仍按 UTF-8 读取。脚本检查固定样例，不代替 C++ 模块测试。
+
+预期：正常考试 3、学生 6、成绩 13、跳过 0；异常组接受 2、2、4，跳过 8、6、14，共跳过 28；两组总计 58 条记录判定及 13 条正常成绩总分通过。
+
+## 仅检查 B 模块
+
+GCC（开发环境已安装且已加入 PATH 时）：
+
+```powershell
+g++ -std=c++17 -Wall -Wextra -Wpedantic -Iinclude -finput-charset=UTF-8 -fexec-charset=UTF-8 -fsyntax-only src/fileio.cpp
+```
+
+MSVC，在 Developer PowerShell 中执行：
 
 ```powershell
 New-Item -ItemType Directory -Force build | Out-Null
+cl /nologo /std:c++17 /EHsc /W4 /WX /utf-8 /Iinclude /c src/fileio.cpp /Fo:build/fileio.obj
 ```
 
-GCC/MinGW-w64 模板（M2 后列出的源文件全部存在时）：
+本机实际完成 MSVC 19.52 编译检查（C++17，/W4 /WX），无警告错误；未找到任务说明指定的 C:\msys64-codex\ucrt64\bin\g++.exe，因此未声称执行 GCC 检查。
+
+## 完整程序构建
+
+等待 A 的真实链表和入口以及 C/D 的全部实现合并。在源码全部到齐、确认 src 只包含一个 main 后，GCC 可执行：
 
 ```powershell
-g++ -std=c++17 -Wall -Wextra -Wpedantic -g -finput-charset=UTF-8 -fexec-charset=UTF-8 -I include src/main.cpp src/list.cpp src/fileio.cpp src/service_query.cpp src/service_stat.cpp src/chart.cpp src/ui_input.cpp src/ui_menu.cpp -o build/grade_manager.exe
-if ($LASTEXITCODE -ne 0) { throw '编译失败，请检查上方错误' }
+New-Item -ItemType Directory -Force build | Out-Null
+$sources = @(Get-ChildItem -LiteralPath src -Filter '*.cpp' -File | ForEach-Object { $_.FullName })
+g++ -std=c++17 -Wall -Wextra -Iinclude -finput-charset=UTF-8 -fexec-charset=UTF-8 @sources -o build/grade_manager.exe
+if ($LASTEXITCODE -ne 0) { throw '编译失败' }
 .\build\grade_manager.exe
 ```
 
-MSVC 模板（在 Developer PowerShell 中）：
+从仓库根目录运行，使 data 相对路径正确。完整构建命令尚未在本 ZIP 上验证，因为其他模块实现缺失。
 
-```powershell
-cl /nologo /std:c++17 /EHsc /W4 /utf-8 /Iinclude src/main.cpp src/list.cpp src/fileio.cpp src/service_query.cpp src/service_stat.cpp src/chart.cpp src/ui_input.cpp src/ui_menu.cpp /Fe:build/grade_manager.exe /Fo:build/
-if ($LASTEXITCODE -ne 0) { throw '编译失败，请检查上方错误' }
-.\build\grade_manager.exe
-```
+## 实际模块验证及边界
 
-早期骨架只编译已经存在的源文件，并确保所调用函数有实现；不能靠删掉链接报错模块冒充完整构建通过。菜单编号和启动参数由 A/C 定稿，本包不虚构参数。
+本次使用真实 A 头文件与独立链表测试替身运行 C++ 测试，覆盖正常/异常样例、完整保存重读、两次保存保留备份、UTF-8 BOM/CRLF/前置空白行/无末尾换行、空文件/错误表头/缺失文件、非法内存值保护、保存目录冲突及第三文件锁定后的回滚。测试均通过。测试替身不是 A 的实现，不放入交付包或项目 src。
 
-## 运行与故障定位
+fileio 使用 C++17 filesystem；未使用禁用容器。出现链接错误时检查 A 的链表实现是否已编译链接、调用方是否已更新到冻结接口。
 
-- 必须从仓库根目录运行，程序使用相对路径 `data/exams.txt`、`data/students.txt`、`data/scores.txt`。
-- 初始化顺序为考试、学生、成绩。正常样例预期成功数分别为 3、6、13，跳过数均为 0。
-- 中文乱码时核对源码、数据和终端编码；Windows 控制台可先运行 `chcp 65001`，终端字体也需支持中文。
-- 找不到文件时检查当前工作目录；编译器找不到时检查开发环境及 PATH；undefined reference / unresolved external symbol 表示实现未链接或函数签名不一致。
-- 异常样例应在独立测试目录加载，避免覆盖演示数据；含错误记录的加载不得触发自动保存。
-- 链表实现完成后，使用支持 AddressSanitizer 的编译器与运行环境进行内存检查；是否支持以组员环境为准，本包没有执行 ASan。
+加载失败时禁止退出自动保存；存在跳过行时先向用户报告。发现 data/.fileio-pending 时按 B-接口交接.md 的同批备份恢复流程处理，不能直接删除标记后覆盖。saveAll 不会自动创建缺失的数据目录。
 
-## 后续文件模块验收
-
-完成加载器后，将 `docs/样例与验收.md` 的逐行预期与 LoadReport 对照，再执行保存→重新加载比较记录与值（允许 80 写成 80.00）。正常样例检查不替代异常恢复和内存测试。
+本次只更改五个授权文件；其他模块联调、内存检测和断电场景仍待完成。
