@@ -1,4 +1,4 @@
-param([string]$Root = (Split-Path $PSScriptRoot -Parent))
+﻿param([string]$Root = (Split-Path $PSScriptRoot -Parent))
 $ErrorActionPreference = 'Stop'
 $subjects = @('语文','数学','英语','物理','化学','政治','历史','地理','生物')
 $culture = [Globalization.CultureInfo]::InvariantCulture
