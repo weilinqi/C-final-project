@@ -1,43 +1,69 @@
-# B 的接口交接
 
-## 交给 A
+# B 文件模块接口交接（修订版）
 
-目前没有收到 `model.h`、`list.h`，以下是接口建议，不能当成已经与 A 合并的头文件。最终 `include/fileio.h` 由双方对齐现有类型后落地，避免猜测类定义造成冲突。
+
+
+## 冻结公共接口
 
 ```cpp
-// 示意签名；Result、ExamList、StudentList 由 A 的公共头文件定义。
 struct LoadReport {
-    int loaded;
-    int skipped;
-    int ignoredBlank;
-    std::string errors;  // 每条包含文件路径、物理行号、错误码、中文原因
+    int examCount = 0;
+    int studentCount = 0;
+    int scoreCount = 0;
+    int skippedCount = 0;
 };
+namespace fileio {
 Result loadExams(const std::string& path, ExamList& exams, LoadReport& report);
 Result loadStudents(const std::string& path, StudentList& students, LoadReport& report);
 Result loadScores(const std::string& path, const ExamList& exams,
                   StudentList& students, LoadReport& report);
-Result saveAll(const std::string& directory, const ExamList& exams,
-               const StudentList& students, std::string& error);
+Result loadAll(const std::string& dataDir, ExamList& exams,
+               StudentList& students, LoadReport& report);
+Result saveAll(const std::string& dataDir, const ExamList& exams,
+               const StudentList& students);
+}
 ```
 
-每次调用加载函数前由函数重置报告。文件完整读取时返回 Ok，即使有行级跳过也通过 report.skipped 告知；文件级失败返回 FileError。saveAll 错误细节写入 error，成功清空。运行时内存分配失败不伪装成普通非法行。
+LoadReport 仅在 fileio.h 定义一次，只有以上四个字段。无额外错误字符串参数或公共函数。所有解析和保存辅助函数均在 fileio.cpp 匿名命名空间。
 
-B 需要 A 提供：只读遍历考试及学生节点、按编号查找、插入节点、访问学生的成绩链。函数应传引用，不复制链表；解析成功前由加载器持有临时值，插入成功后所有权交给链表，失败时无泄漏。具体 add 参数及节点成员名以 A 的最终头文件为准。
+仓库《AI开发说明》第 3.3 节仍包含旧签名（前两个加载函数没有报告参数，loadScores 考试参数非 const）；本次按 A 最新专门任务说明执行，请 A 同步其总说明及调用方。本次没有修改 A 的文件。
 
-`StudentNode` 含 `ScoreList` 值成员，因此声明顺序需保证 ScoreList 在 StudentNode 定义前为完整类型；仅前置声明不足以定义值成员。请 A 在头文件依赖设计中处理。
+## 公共类型和依赖
 
-## 交给 C
+直接使用 A 的 Result、ExamList、StudentList、ScoreList、ExamNode、StudentNode、ScoreNode、SUBJECT_COUNT、SUBJECT_NAMES；不重新定义这些类型或常量。使用链表 add/find/head/size，以及节点既有字段。无链表复制，无 STL 容器或 std::sort。
 
-零分是有效成绩；缺考不是零分；不考不影响完整性。成绩维护同样执行文件规则，避免内存里合法、保存后无法重读。新增学生若没有成绩允许保存；未登记考试成绩与全缺考成绩记录分别显示。重复数据不静默覆盖。加载报告必须可见，文件级失败禁止退出自动保存。
+文件操作使用 C++17 std::filesystem（路径、备份、替换）、fstream、固定原生数组；它不作为核心数据容器使用。流使用经典 locale，分数输出固定两位小数。
 
-## 交给 D
+## 加载行为
 
-E01 满分 1050，E02 满分 850，E03 满分 900。张三三个总分为 899、752、750.75，跨考试比较可用得分率，不能直接把总分差解释成进步。E01 张三与林八同分；赵六缺数学；陈七全部缺考。缺科者不参与总排名，不考物理化学的 E02 完整学生仍可排名。
+- 单独三个加载函数累计传入报告，不重置；loadAll 开始重置报告，按考试→学生→成绩执行。
+- loadAll 要求两个目标链表为空，否则 FileError，避免混入旧数据；单文件加载可向已有链表追加，重复键跳过。
+- 第一条非空行必须精确匹配表头；允许文件开头 BOM、LF/CRLF、前后空白行、末行无换行。空白行不计数；不支持注释。
+- 整行合法后才调用 add。非法记录及重复记录只增加 skippedCount；合法记录增加相应成功计数。
+- 保留前导零；分数最多两位小数；满分范围 (0,1000]。零分有效；缺考和不考写 '-'，不考填数字拒绝。
+- 文件不存在、表头错误或读取故障返回 FileError。失败前已成功加载的节点及计数保留，不伪装成事务回滚。
+- 遇到 FileError，调用方必须禁止自动保存；存在 skippedCount 时，应先报告并由用户明确决定是否保存。saveAll 接口没有加载报告，无法自行推断之前的加载状态。
 
-## 本包已补齐的设计约定
+## 保存、备份与恢复
 
-精确表头必需；UTF-8；学号 1～20 位数字；考试编号 1～20 位字母/数字/下划线；分数最多两位小数；满分上限 1000；首条有效重复键优先；不考科目不得填数字；全缺考记录合法。这些是 B 的完整提交方案，需随全组 M1 评审统一采用或调整，不能宣称已经由其他成员确认。
+saveAll 要求目标目录已存在，先校验内存的编号、文本、日期、重复键、引用、科目和数值；不能无损写成两位小数的分数会被拒绝。总分不落盘，重读时重新计算。
 
-## 合并与提交
+1. 创建 `.fileio-pending` 目录作为保存占用及未完成标记；已存在时拒绝保存，loadAll 也拒绝加载该目录。
+2. 创建不覆盖旧备份的 `.fileio-backup-N` 批次目录，标记中的 batch.txt 记录批次名。
+3. 将三份临时文件写到批次目录，关闭并检查；复制所有已存在的原文件为该批备份。路径是目录、链接等非普通文件时拒绝。
+4. 全部准备成功后才逐个替换原文件。中途失败时恢复已经触及的文件，原本不存在的文件撤回。
+5. 成功或回滚成功则移除 pending 标记；回滚失败保留标记和备份，返回 FileError。备份批次保留，供人工核对。
 
-B 用本人账号在组内仓库提交本包材料，分支建议 `feature/b-fileio`，提交信息可用 `docs(fileio): 明确三文件格式并补充边界样例`。本包不包含仓库地址、成员身份或虚构提交记录。全组 M1 tag 由 A 在各模块设计验收后创建。
+这不是三文件原子事务，不保证断电持久性，也不自动跨进程协调单文件加载函数。发现 pending 时，关闭程序，按 batch.txt 找到同批备份，核对并恢复整组三文件后再移除标记；不要混用不同批次的备份。备份目录中的 `.tmp` 是新数据，不能误当旧备份。文件模块不打印菜单或查询结果。
+
+## 与旧文档的差异
+
+本交接及最新 A 任务说明优先：旧数据规范中的“第一物理行表头”、空白行独立计数、逐行错误报告不再属于当前冻结契约；实际为第一非空行表头、四个累计计数。受修改范围限制，本次没有改其他 B 文档或 A/C/D 文件。
+
+## 验证与后续
+
+- MSVC 19.52，C++17、/W4 /WX，真实公共头文件下编译通过。
+- 独立测试替身链接运行：正常 3/6/13、跳过 0；异常 2/2/4、跳过 28；保存重读逐字段比较；BOM、CRLF、空行、表头和文件缺失边界均通过。
+- 两次保存保留历史备份；非法内存值拒绝且原文件不变；目录冲突、残留标记、第三文件被锁定的回滚路径均通过。
+- Windows PowerShell 5.1 脚本检查通过：58 条总记录判定、13 条正常成绩总分。58 是正常与异常两组合计，不是 58 条异常记录。
+- 测试替身仅置于独立工作目录，不交付为 A 的链表实现。还需 A 的真实 list.cpp/main.cpp 与 C/D 模块完成全项目联调；没有声称完整程序、ASan 或断电恢复测试通过。
