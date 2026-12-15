@@ -309,11 +309,16 @@ struct LoadReport {
 
 namespace fileio {
 
-Result loadExams(const std::string& path, ExamList& exams);
-Result loadStudents(const std::string& path, StudentList& students);
+Result loadExams(const std::string& path,
+                 ExamList& exams,
+                 LoadReport& report);
+
+Result loadStudents(const std::string& path,
+                    StudentList& students,
+                    LoadReport& report);
 
 Result loadScores(const std::string& path,
-                  ExamList& exams,
+                  const ExamList& exams,
                   StudentList& students,
                   LoadReport& report);
 

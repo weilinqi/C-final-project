@@ -19,7 +19,7 @@ A 在 M1 只负责设计冻结和基础骨架，不替 B/C/D 完成文件层、�
 - 确定模块依赖和接口调用顺序。
 - 提供链表、输入、主程序的设计说明。
 - 评审 B/C/D 的头文件和函数签名。
-- 保证空壳版本可以完成语法检查，后续可以逐步链接。
+- 对 A 自己的模块完成语法检查；跨模块链接在 B/C/D 的头文件和实现归位后检查。
 
 M1 不要求：
 
@@ -271,7 +271,7 @@ flowchart LR
 设计说明：
 
 - `StudentNode.scores` 使用值成员，删除学生时自动调用 `ScoreList` 析构。
-- 缺考不创建对应 `ScoreNode`，不用 `-1` 或 `999` 作为魔法值。
+- 一场考试有成绩记录时创建一个 `ScoreNode`；其中缺考科目用 `hasScore[i] == false` 表示，有效零分用 `hasScore[i] == true && score[i] == 0` 表示。没有该场记录的学生可以不创建结点。
 - `ExamNode.included[9]` 表示某场考试是否包含某科。
 - `ScoreNode.hasScore[9]` 表示学生该科是否有有效成绩。
 - `ScoreNode.total` 由业务层按小组确认的规则计算。
@@ -355,14 +355,15 @@ M1 先完成这三个函数，C 的菜单直接调用，不重复实现输入逻
 
 ```cpp
 int main() {
+    std::string dataDir = ui::readLine("请输入数据目录（直接回车使用 data）：", true);
+    if (dataDir.empty()) dataDir = "data";
     ExamList exams;
     StudentList students;
     LoadReport report;
 
-    Result loadResult = fileio::loadAll("data", exams, students, report);
-    if (loadResult == Result::FileError) {
-        std::cout << "数据加载失败，将使用空数据继续。\n";
-    }
+    Result loadResult = fileio::loadAll(dataDir, exams, students, report);
+    const bool canSave = (loadResult == Result::Ok);
+    // 显示加载结果与跳过记录数；文件级失败时提示且禁止自动保存。
 
     bool running = true;
     while (running) {
@@ -371,8 +372,10 @@ int main() {
         running = ui::handleMenuChoice(choice, exams, students);
     }
 
-    fileio::saveAll("data", exams, students);
-    return 0;
+    if (!canSave) return 1;
+    if (report.skippedCount > 0 &&
+        ui::readLine("确认保存？输入 YES 继续：", true) != "YES") return 0;
+    return fileio::saveAll(dataDir, exams, students) == Result::Ok ? 0 : 1;
 }
 ```
 
@@ -382,6 +385,8 @@ int main() {
 - `handleMenuChoice` 返回 `false` 时退出。
 - 退出前保存数据。
 - 加载失败要提示，但不能直接崩溃。
+- 用户选择包含三份数据文件的目录；直接回车使用 `data/`。
+- 文件级加载失败禁止自动保存；跳过记录时需用户明确确认后再保存。
 - 不把查询、排序或统计代码复制进 `main.cpp`。
 
 ## 9. 跨模块接口冻结
@@ -425,9 +430,9 @@ D 的统计函数接收 `const StudentList&` 和 `const ExamList&`，不能修�
 
 ## 10. M1 集成检查
 
-### 10.1 空壳版本必须能链接
+### 10.1 跨模块链接的后续检查
 
-A 要求每个成员先提交函数空壳，例如：
+成员可先提交函数空壳以检查接口，例如：
 
 ```cpp
 Result fileio::loadAll(...) {
@@ -435,7 +440,7 @@ Result fileio::loadAll(...) {
 }
 ```
 
-空壳实现只是为了打通接口，后续成员再补完整逻辑。
+空壳实现只用于接口联调。课程 M1 的验收重点是场景、数据格式、模块图和样例数据；完整链接属于后续集成检查。
 
 ### 10.2 编译检查
 
@@ -458,16 +463,16 @@ g++ -std=c++17 -Wall -Wextra -Iinclude @sources -o score.exe
 
 ## 11. A 的 M1 验收清单
 
-- [ ] `docs/`、`include/`、`src/`、`data/` 目录结构明确。
-- [ ] 九科顺序和数组下标冻结。
-- [ ] `model.h` 的类型和名称冻结。
-- [ ] `list.h` 的结点、链表类和函数签名冻结。
-- [ ] 学生、考试、成绩三条链表的职责说明完成。
-- [ ] 删除顺序、尾指针、析构和禁止拷贝规则说明完成。
-- [ ] `ui_input.h` 接口冻结。
-- [ ] `main.cpp` 调用流程冻结。
+- [x] `docs/`、`include/`、`src/`、`data/` 目录结构明确。
+- [x] 九科顺序和数组下标确定。
+- [x] `model.h` 的类型和名称确定。
+- [x] `list.h` 的结点、链表类和函数签名确定。
+- [x] 学生、考试、成绩三条链表的职责说明完成。
+- [x] 删除顺序、尾指针、析构和禁止拷贝规则说明完成。
+- [x] `ui_input.h` 接口确定。
+- [x] `main.cpp` 调用流程确定。
 - [ ] B/C/D 的头文件和函数签名完成评审。
-- [ ] 空壳项目可以完成完整链接。
+- [x] A 的链表和输入模块完成单独语法检查。
 - [ ] 组内确认接口不再随意改名。
 - [ ] 完成后打 `M1` tag。
 
@@ -511,5 +516,5 @@ A 的 M1 完成，不是“所有代码写完”，而是：
 - 链表删除和析构规则已说明。
 - 主程序流程已确定。
 - B/C/D 能拿着头文件开始并行写代码。
-- 空壳版本能成功编译和链接。
+- A 的模块能完成单独语法检查；跨模块链接待成员实现归位后验证。
 - 全组评审通过并打 `M1` tag。
