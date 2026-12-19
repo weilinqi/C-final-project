@@ -1,0 +1,68 @@
+Normal fixtures
+exams.txt:2 OK
+exams.txt:3 OK
+exams.txt:4 OK
+exams summary: loaded=3 skipped=0
+students.txt:2 OK
+students.txt:3 OK
+students.txt:4 OK
+students.txt:5 OK
+students.txt:6 OK
+students.txt:7 OK
+students summary: loaded=6 skipped=0
+scores.txt:2 OK
+scores.txt:3 OK
+scores.txt:4 OK
+scores.txt:5 OK
+scores.txt:6 OK
+scores.txt:7 OK
+scores.txt:8 OK
+scores.txt:9 OK
+scores.txt:10 OK
+scores.txt:11 OK
+scores.txt:12 OK
+scores.txt:13 OK
+scores.txt:14 OK
+scores summary: loaded=13 skipped=0
+13 score totals PASS
+Invalid fixtures
+exams.txt:2 OK
+exams.txt:3 DUP_EXAM
+exams.txt:4 EXAM_ID
+exams.txt:5 DATE
+exams.txt:6 FULL_SCORE
+exams.txt:7 SUBJECT_SCHEMA
+exams.txt:8 NO_SUBJECT
+exams.txt:9 OK
+exams.txt:10 FULL_SCORE
+exams.txt:11 FIELD_COUNT
+exams summary: loaded=2 skipped=8
+students.txt:2 OK
+students.txt:3 DUP_STUDENT
+students.txt:4 STUDENT_ID
+students.txt:5 EMPTY_TEXT
+students.txt:6 FIELD_COUNT
+students.txt:7 FIELD_COUNT
+students.txt:8 OK
+students.txt:9 EMPTY_TEXT
+students summary: loaded=2 skipped=6
+scores.txt:2 OK
+scores.txt:3 DUP_SCORE
+scores.txt:4 UNKNOWN_STUDENT
+scores.txt:5 UNKNOWN_EXAM
+scores.txt:6 SCORE_NUMBER
+scores.txt:7 SCORE_RANGE
+scores.txt:8 SCORE_NUMBER
+scores.txt:9 NOT_INCLUDED
+scores.txt:10 FIELD_COUNT
+scores.txt:11 FIELD_COUNT
+scores.txt:12 OK
+scores.txt:13 SCORE_NUMBER
+scores.txt:14 SCORE_NUMBER
+scores.txt:15 SCORE_NUMBER
+scores.txt:16 SCORE_NUMBER
+scores.txt:17 SCORE_NUMBER
+scores.txt:18 OK
+scores.txt:19 OK
+scores summary: loaded=4 skipped=14
+PASS: 58 record decisions and 13 normal totals verified. This is a fixture check, not a C++ implementation test.
