@@ -1,5 +1,7 @@
 #include "list.h"
 
+#include <stdexcept>
+
 ScoreList::ScoreList() : tail_(&sentinel_), length_(0) {}
 
 ScoreList::~ScoreList() {
@@ -152,6 +154,35 @@ void StudentList::clear() {
     sentinel_.next = nullptr;
     tail_ = &sentinel_;
     length_ = 0;
+}
+
+void StudentList::sort(
+    const std::function<bool(const StudentNode&, const StudentNode&)>& comesBefore) {
+    if (!comesBefore) {
+        throw std::invalid_argument("StudentList::sort requires a comparator");
+    }
+
+    // sortedTail 之前的前缀已经有序，其后紧邻下一个待插入结点。
+    StudentNode* sortedTail = sentinel_.next;
+    while (sortedTail != nullptr && sortedTail->next != nullptr) {
+        StudentNode* node = sortedTail->next;
+        StudentNode* previous = &sentinel_;
+        while (previous->next != node && !comesBefore(*node, *previous->next)) {
+            previous = previous->next;
+        }
+
+        if (previous->next == node) {
+            sortedTail = node;
+        } else {
+            // 全部比较在摘链之前完成，比较失败也不会遗失结点。
+            sortedTail->next = node->next;
+            node->next = previous->next;
+            previous->next = node;
+            if (tail_ == node) {
+                tail_ = sortedTail;
+            }
+        }
+    }
 }
 
 ExamList::ExamList() : tail_(&sentinel_), length_(0) {}

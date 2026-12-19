@@ -1,6 +1,6 @@
 # 学生成绩管理系统
 
-> 高级语言程序设计课程设计｜C++17｜当前阶段：M1 设计阶段
+> 高级语言程序设计课程设计｜C++17｜M1 已归档，A 的 M2 基础模块已完成
 
 ## 1. 项目简介
 
@@ -18,7 +18,7 @@
 
 ## 2. 当前状态
 
-当前处于 M1 设计阶段
+M1 设计资料已归档，当前进入 M2 基础实现阶段，以下 M1 材料已具备。
 
 - 项目目录和 Git 协作规范
 - 九科成绩数据结构
@@ -29,6 +29,16 @@
 - README 和 M1 文档
 
 > M1 场景、格式、模块图、样例及全部公共头文件已具备。B 的 `include/fileio.h`、D 的 `include/service_stat.h` 和 `include/chart.h` 已到位，真实头文件及现有源码语法检查、样例脚本检查通过。组内部分规则仍待评审，详见 [M1 集成状态检查与归档记录](docs/M1-集成状态检查.md)。文件读写、业务和统计实现及完整程序运行验证安排在后续阶段。
+
+### A 的 M2 进展
+
+A 已完成链表稳定排序支持、小数与缺考输入、输入结束处理、主动保存与退出保存的统一流程，85 项独立回归检查通过。入口与 B 现有文件模块的 27 项隔离冒烟检查通过，正式全项目集成需待 B/C/D 的实现交付后继续。接口及验证情况见 [A 的 M2 交接与验证记录](docs/A-M2-交接与验证.md)。
+
+在项目根目录可运行 A 的独立回归。
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\test-a-m2.ps1
+```
 
 ## 3. 功能目标
 
@@ -63,7 +73,7 @@
 - 编译器：MinGW-w64 GCC
 - 数据编码：UTF-8
 
-允许使用：`std::string`、`std::cout`、`std::cin`、`std::fstream`、`std::getline`、`std::ostringstream`、`std::iomanip`、`std::cmath`。
+允许使用 `std::function` 传递链表排序比较回调，排序算法使用手写指针重排。其他允许的标准库工具包括 `std::string`、`std::cout`、`std::cin`、`std::fstream`、`std::getline`、`std::ostringstream`、`std::iomanip`、`std::cmath`。
 
 禁止使用：`std::list`、`std::forward_list`、`vector`、`deque`、`array`、`map`、`set`、`unordered_*`、`std::sort`、第三方 JSON/CSV/绘图库。
 
