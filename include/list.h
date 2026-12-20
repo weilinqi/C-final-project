@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <string>
 #include "model.h"
 
@@ -62,6 +63,10 @@ public:
     StudentNode* head() const;
     int size() const;
     void clear();
+
+    // 稳定插入排序，只调整结点指针，保留每个学生及其成绩子链。
+    // comesBefore 必须为严格比较器。比较抛出异常时链表仍保持有效。
+    void sort(const std::function<bool(const StudentNode&, const StudentNode&)>& comesBefore);
 
 private:
     StudentNode sentinel_;
