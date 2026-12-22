@@ -95,7 +95,18 @@
 | C-45 | 按姓名排序 | 多名学生 | 升序 | 姓名按字典序排列 |
 | C-46 | 单科排名 | 考试 `E01`、数学 | 指定数学 | 按数学得分排名，同分并列 |
 
-## 九、待办（M2 阶段）
+## 九、成绩修改：改成缺考 / 恢复有效成绩（`updateScore` 的 `bool hasScore`，M2 经 A 确认）
+
+| 编号 | 功能 | 前置条件 | 输入 | 预期结果 |
+|---|---|---|---|---|
+| C-47 | 有成绩 → 改缺考 | 该生该场语文已有成绩（如 118） | `subject=语文，score 忽略，hasScore=false` | 该科 `score=0`、`hasScore=false`；`total` 扣掉该科分数 |
+| C-48 | 缺考 → 改有效成绩 | 该生该场某科为缺考（`hasScore=false`） | `subject=该科，score=100，hasScore=true` | 该科写回 `100`、`hasScore=true`；`total` 加上该科 |
+| C-49 | 有效零分 | 该生该场某科缺考或已有成绩 | `subject=该科，score=0，hasScore=true` | `score=0`、`hasScore=true`，正常计入 `total`（区别于缺考） |
+| C-50 | 不考科目拒绝修改 | 该科 `included=false` | 对该科调 `updateScore` | 返回 `Invalid`，原数据不变 |
+
+> 补充要求（A 的确认回复）：每条用例都要**核对修改后的 `total`**。另有边界：科目下标越界 → `Invalid`；学生/考试/该场成绩记录不存在 → `NotFound`，失败时保持原数据不变。
+
+## 十、待办（M2 阶段）
 
 - [ ] 每条用例补充"实际结果"与通过/失败标记。
 - [ ] 补充执行截图或文字记录。

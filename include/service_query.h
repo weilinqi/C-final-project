@@ -28,7 +28,8 @@ Result updateScore(StudentList& students,
                    const std::string& studentId,
                    const std::string& examId,
                    int subject,
-                   double score);
+                   double score
+                   bool hasScore=true);
 
 Result deleteScore(StudentList& students,
                    const std::string& studentId,
