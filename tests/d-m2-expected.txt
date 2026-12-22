@@ -1,0 +1,29 @@
+D M2 统计验证程序预期输出（手算对照，供组长 GCC 16.2.0 环境核对）
+
+说明：
+- 本文件是预期结果，不是本次执行环境下的实际运行输出。
+- 实际运行命令见 tools/test-d-m2.ps1；无 FAIL 行且输出 `D M2 checks 119, failures 0` 表示全部通过。
+- 关键指标逐项手算依据见 docs/D-M2-统计验证与调试记录.md 第 3 节。
+
+预期汇总行：
+D M2 checks 119, failures 0
+
+关键指标预期表：
+| 场景 | 指标 | 预期 |
+|---|---|---|
+| E01 总分 | validCount / averageTotal / maxTotal / minTotal | 4 / 712 / 1050 / 0 |
+| E01 总分 | passRate / distribution[5] | 0.75 / 1,0,0,2,1 |
+| E01 数学 | validCount / averageScore / fullScore / rate / passRate | 4 / 103.5 / 150 / 0.69 / 0.75 |
+| E01 语文 | validCount / averageScore / passRate | 5 / 97.2 / 0.8 |
+| E02 | validCount / averageTotal / maxTotal / minTotal | 3 / 704 / 850 / 510 |
+| E02 | 物理/化学不考 | fullScore=0, validCount=0；calcSubjectStats 仍返回 9 |
+| E03 | validCount / averageTotal / passRate / distribution[5] | 3 / 730.25 / 1.0 / 0,1,0,1,1 |
+| 空学生链表 | validCount / 平均 / 单科 fullScore | 0 / 0 / 保留 150（数学），calcSubjectStats 返回 9 |
+| 全缺考 | validCount / 单科 fullScore | 0 / 保留 150（语文） |
+| 仅一人完整 | validCount / avg / max / min | 1 / 1050 / 1050 / 1050 |
+| 仅一人全零分 | validCount / avg / max / min / distribution[5] | 1 / 0 / 0 / 0 / 1,0,0,0,0 |
+| 缺一科 | 总分 validCount / 语文 validCount / 语文平均 | 1 / 2 / 125 |
+| 无完整学生但有单科成绩 | 总分 validCount / 语文 validCount / 语文平均 / 数学 fullScore | 0 / 1 / 120 / 150 |
+| 数组容量 | nullptr / 0 / -1 / 1 / 4 / 16 | 0 / 0 / 0 / 1 / 4 / 9 |
+| 无效考试 | calcExamStats / calcSubjectStats | 全字段清零且 examId 回填 / 返回 0 |
+| M3 占位 | 四个函数 | 返回 0，可链接 |

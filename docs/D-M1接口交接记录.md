@@ -1,9 +1,9 @@
 # D 模块 M1：接口交接记录（给 A / C）
 
 > 提交人：吴宇萱（D，学号 26123339）  
-> 阶段：M1 设计交接，**只描述接口与规则，不宣称 M2/M3 功能已实现**  
+> 阶段：M1 设计交接；2026-12-22 按 M2 实现同步修正行为描述，**不宣称 M3 功能已实现**  
 > 交付头文件：`include/service_stat.h`、`include/chart.h`（本次新建/补全，仅声明）  
-> 实现状态：`src/service_stat.cpp`、`src/chart.cpp` 在 M1 **不实现**，留待 M2
+> 实现状态：`src/service_stat.cpp` 已实现 `calcExamStats` 与 `calcSubjectStats`（M2）；四个 M3 函数仍为安全占位；`src/chart.cpp` 属 M3
 
 ## 1. 交接范围与边界
 
@@ -17,9 +17,9 @@
 | 类型 | 字段 | 含义 | 调用方注意 |
 |---|---|---|---|
 | `SubjectRate` | `subject` | 科目下标（0~8，对应 `SubjectIndex`） | 数组顺序按九科固定顺序 |
-| | `validCount` | 该科有有效成绩的学生数 | 缺考不进分母；为 0 时其余数值无意义 |
+| | `validCount` | 该科有有效成绩的学生数 | 缺考不进分母；为 0 时 `averageScore/rate/passRate` 均为 0，`fullScore` 仍保留考试满分 |
 | | `averageScore` | 该科有效成绩平均分 | `validCount==0` 时为 0 |
-| | `fullScore` | 该场该科满分 | 该场不考该科时为 0 |
+| | `fullScore` | 该场该科满分 | 该场不考该科时为 0；计入但该科无人有成绩时仍保留该场满分 |
 | | `rate` | 平均得分率 = 平均分 ÷ 满分 | 满分 0 时为 0 |
 | | `passRate` | 该科及格率（≥满分×0.6） | `validCount==0` 时为 0 |
 | `ExamStats` | `examId` | 考试编号 | 输入无效考试时原样回填 |
@@ -37,8 +37,8 @@
 
 | 函数 | 输入 | 输出 | 缺科行为 | 无数据行为 |
 |---|---|---|---|---|
-| `calcExamStats` | `students`, `exams`, `examId`, `out` | void，填充 `out` | 缺任意计入科目者不计入总分统计人群 | 考试不存在或无完整学生 → `out` 数值字段与数组清零，`examId` 原样回填 |
-| `calcSubjectStats` | `students`, `exams`, `examId`, `out[]`, `maxOut` | 返回填充科数（≤`maxOut`、≤9） | 该科缺考者不进该科分母 | 考试不存在/无有效成绩 → 返回 0；不计入科目仍占一个 `SubjectRate`，`validCount=0` |
+| `calcExamStats` | `students`, `exams`, `examId`, `out` | void，填充 `out` | 缺任意计入科目者不计入总分统计人群 | 考试不存在 → `out` 全部清零，`examId` 原样回填；考试存在但无完整学生 → 总分六项与分布为 0，**`subjects[9]` 仍按九科填充下标与考试满分** |
+| `calcSubjectStats` | `students`, `exams`, `examId`, `out[]`, `maxOut` | 返回 `min(maxOut, 9)`；`out==nullptr` 或 `maxOut<=0` 返回 0 | 该科缺考者不进该科分母 | 考试不存在或空指针/容量 ≤0 → 返回 0 且不写数组；考试存在时即使某科无有效成绩也占一个 `SubjectRate`：计入科目保留 `fullScore` 且 `validCount=0`，不考科目 `fullScore=0` |
 | `calcStudentTrend` | `students`, `exams`, `studentId`, `subject`, `out[]`, `maxOut` | 返回点数 | 该场缺考/不考 → 生成 `rank=-1` 占位点 | 学生不存在 → 返回 0；`subject` 越界暂按 `ALL_SUBJECTS`（待确认） |
 | `calcClassTrend` | `students`, `exams`, `className`, `subject`, `out[]`, `maxOut` | 返回点数 | 无成绩完整学生（总分）或无该科成绩者（单科）→ `rank=-1` 占位点 | 班级无匹配学生 → 返回 0 |
 | `findWeakSubjects` | `students`, `exams`, `examId`, `threshold`, `out[]`, `maxOut` | 返回薄弱科数（≤`maxOut`） | 缺考不进分母；只判计入且满分>0 的科目 | 无数据 → 返回 0 |
