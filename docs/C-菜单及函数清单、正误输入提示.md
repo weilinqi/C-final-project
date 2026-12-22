@@ -109,8 +109,41 @@
 | 函数 | 职责 | 关键校验 | 返回 |
 |---|---|---|---|
 | `addScore` | 新增某生某场九科成绩 | 学生/考试存在；该生该场无重复成绩；分数 ≤ 对应满分 | `Ok / NotFound / DupId / Invalid` |
-| `updateScore` | 修改指定科目得分并重算总分 | 学生/考试/该场成绩存在；科目有效；分数 ≤ 满分 | `Ok / NotFound / Invalid` |
+| `updateScore` | 修改指定科目得分并重算总分（可改成缺考，见下方签名确认） | 学生/考试/该场成绩存在；科目下标有效且该场计入；`hasScore=true` 时分数有限、最多两位小数且 ≤ 满分 | `Ok / NotFound / Invalid` |
 | `deleteScore` | 删除某生某场考试成绩 | 学生存在；该场成绩存在 | `Ok / NotFound` |
+
+**`updateScore` 签名与语义（M2 经 A 确认，已加入 `service_query.h`）**
+
+问题：原签名只有 `(int subject, double score)`，无法表达“把已录入成绩改成缺考”。确认后的签名：
+
+```cpp
+Result updateScore(StudentList& students,
+                   const ExamList& exams,
+                   const std::string& studentId,
+                   const std::string& examId,
+                   int subject,
+                   double score,
+                   bool hasScore = true);
+```
+
+| 情况 | 行为 |
+|---|---|
+| `hasScore = true` | 分数必须有限、最多两位小数、`0 ≤ score ≤ 该科满分`；写入分数并置 `hasScore[subject]=true`；有效零分正常计入 |
+| `hasScore = false` | 忽略传入的 `score`，该科分数置 `0`、`hasScore[subject]=false`（改成缺考） |
+| 科目下标越界 / 该场不考该科 | `Invalid` |
+| 学生、考试或该场成绩记录不存在 | `NotFound` |
+| 失败时 | 保留原数据不变 |
+| 成功后 | 按“考试计入且有有效成绩”的科目重新计算总分 |
+
+- 默认值 `= true` **只写在头文件声明**，`.cpp` 的定义写 `bool hasScore`（不重复默认值）。
+- 菜单先读取、再调用：
+
+```cpp
+double score = 0.0;
+bool hasScore = ui::readScore("请输入成绩：", fullScore, score);
+Result result = query::updateScore(
+    students, exams, studentId, examId, subject, score, hasScore);
+```
 
 **查询（4 个）**
 
