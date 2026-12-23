@@ -1,9 +1,9 @@
-D M2 统计验证程序预期输出（手算对照，供组长 GCC 16.2.0 环境核对）
+D M2 统计验证程序预期输出与手算对照
 
 说明：
-- 本文件是预期结果，不是本次执行环境下的实际运行输出。
-- 实际运行命令见 tools/test-d-m2.ps1；无 FAIL 行且输出 `D M2 checks 119, failures 0` 表示全部通过。
-- 关键指标逐项手算依据见 docs/D-M2-统计验证与调试记录.md 第 3 节。
+- 本文件是手算预期对照，不是 D 本人执行环境下的运行输出。
+- 2026-12-23 组长 A 使用 GCC 16.2.0 编译运行真实 src/list.cpp、src/service_stat.cpp 与 tests/d-m2.cpp，实际输出为 `D M2 checks 119, failures 0`，与本文件预期一致。
+- 实际运行命令见 tools/test-d-m2.ps1；关键指标逐项手算依据见 docs/D-M2-统计验证与调试记录.md 第 3 节。
 
 预期汇总行：
 D M2 checks 119, failures 0
