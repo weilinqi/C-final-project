@@ -50,6 +50,29 @@ void printStudent(const StudentNode& student,
     }
 }
 
+// 只打印某学生在某一场考试的成绩（按考试查询用）
+void printStudentExam(const StudentNode& student,
+                      const ExamNode& exam,
+                      const ScoreNode& s) 
+{
+    std::cout << "  学号：" << student.id
+              << "  姓名：" << student.name
+              << "  班级：" << student.className << "\n";
+    std::cout << exam.name << "（" << exam.id << "）：";
+    bool incomplete = false;
+    for (int i = 0; i < SUBJECT_COUNT; ++i) 
+    {
+        std::cout << SUBJECT_NAMES[i] << "=";
+        if (!exam.included[i]) std::cout << "不考";
+        else if (s.hasScore[i]) std::cout << s.score[i];
+        else { std::cout << "-"; incomplete = true; }
+        std::cout << " ";
+    }
+    std::cout << "总分=" << s.total;
+    if (incomplete) std::cout << "（缺科，为已录入科目合计）";
+    std::cout << "\n";
+}
+
 // 累加某成绩结点中"有成绩科目"的得分。
 double computeTotal(const ScoreNode* node) 
 {
@@ -66,6 +89,35 @@ double computeTotal(const ScoreNode* node)
         }
     }
     return total;
+}
+
+// 学号：1~20 位纯数字，允许前导零
+bool isValidStudentId(const std::string& id) 
+{
+    if (id.empty() || id.size() > 20)
+    return false;
+    for (char c : id) 
+    {
+        if (c < '0' || c > '9') 
+        return false;
+    }
+    return true;
+}
+
+// 文本：非空、无首尾空白、不含 | 和控制字符
+bool isValidText(const std::string& s) 
+{
+    if (s.empty()) 
+    return false;
+    if (s.front() == ' ' || s.back() == ' ' ||
+        s.front() == '\t' || s.back() == '\t') 
+    return false;
+    for (unsigned char c : s) 
+    {
+        if (c < 32 || c == 127 || c == '|') 
+        return false;
+    }
+    return true;
 }
 }
 
@@ -145,10 +197,9 @@ Result queryByExam(const StudentList& students,
 {
     bool found=false;
     const ExamNode* exam = exams.find(examId);
-    if (exam == nullptr)            // 考试不存在
+    if (exam == nullptr)            
     {
-        std::cout << "未找到\n";
-        return Result::NotFound;
+        std::cout << "未找到考试 " << examId << "\n";       // 考试不存在
     } 
    
     for(const StudentNode* student = students.head(); 
@@ -159,9 +210,10 @@ Result queryByExam(const StudentList& students,
              score != nullptr;
              score = score->next)
         {   
-            if (score->examId == examId) 
+            const ScoreNode* s = student->scores.find(examId);
+            if (s != nullptr) 
             {
-                printStudent(*student, exams);
+                printStudentExam(*student, *exam, *s);   // 只打印这一场
                 found = true;
             }
         }  
@@ -181,15 +233,14 @@ Result addStudent(StudentList& students,
                   const std::string& name,
                   const std::string& className) 
 {
-    if (students.find(id)!=nullptr) 
-    {
-        return Result::DupId;          // 学号重复
-    }
-    if (name.empty()||className.empty()) 
-    {
-        return Result::Invalid;        // 姓名或班级为空
-    }
-    students.add(id, name, className); // StudentList::add 内部已查重，此处再查是为明确返回 DupId
+    if (!isValidStudentId(id)) 
+    return Result::Invalid;
+    if (!isValidText(name) || !isValidText(className)) 
+    return Result::Invalid;
+    if (students.find(id) != nullptr) 
+    return Result::DupId;
+    if (!students.add(id, name, className)) 
+    return Result::DupId;   // ← 检查返回值
     return Result::Ok;
 }
 
@@ -209,14 +260,12 @@ Result updateStudent(StudentList& students,
                      const std::string& newName,
                      const std::string& newClassName) 
 {
+    if (!isValidText(newName) || !isValidText(newClassName)) 
+    return Result::Invalid;
     StudentNode* student = students.find(id);
     if(student==nullptr)
     {
         return Result::NotFound;   // 学号不存在
-    }
-    if(newName.empty()||newClassName.empty())
-    {
-        return Result::Invalid;     // 新姓名或新班级为空
     }
     student->name = newName;
     student->className = newClassName;
@@ -236,7 +285,7 @@ Result addScore(StudentList& students,
     {
         return Result::NotFound;   // 学号不存在
     }
-    ExamNode* exam = exams.find(examId);
+    const ExamNode* exam = exams.find(examId);
     if(exam==nullptr)
     {
         return Result::NotFound;   // 考试不存在
@@ -245,32 +294,45 @@ Result addScore(StudentList& students,
     {
         return Result::DupId;      // 该生该场成绩已存在
     }
-    for (int i=0;i<SUBJECT_COUNT;i++)
+    double clean[SUBJECT_COUNT] = {0.0};
+    bool flags[SUBJECT_COUNT] = {false};
+    double total = 0.0;
+    for (int i = 0; i < SUBJECT_COUNT; i++) 
     {
-        if(hasScore[i] && scores[i]<0.0 || scores[i]>exam->fullScore[i])
+        if (!hasScore[i]) 
         {
-            return Result::Invalid; // 分数超过满分或小于0
+            continue;                       // 缺考：分数归零、标记 false
         }
+        if (!exam->included[i]) 
+        {
+            return Result::Invalid;         // 该场不考此科，不能有成绩
+        }
+        if (!std::isfinite(scores[i]) || scores[i] < 0.0 ||
+            scores[i] > exam->fullScore[i]) 
+        {
+            return Result::Invalid;
+        }
+        if (std::fabs(scores[i] * 100.0 - std::round(scores[i] * 100.0)) > 1e-6) 
+        {
+            return Result::Invalid;         // 最多两位小数
+        }
+        clean[i] = scores[i];
+        flags[i] = true;
+        total += scores[i];                 // 只累计 计入且有成绩
     }
-    double total=0.0;
-    for (int i=0;i<SUBJECT_COUNT;i++)
+    if (!student->scores.add(examId, clean, flags, total)) 
     {
-        if(hasScore[i])
-        {
-            total+=scores[i];
-        }
+        return Result::DupId;               // 链表插入失败（内部已查重）
     }
-    student->scores.add(examId,scores,hasScore,total);
     return Result::Ok;
 }
-
 Result updateScore(StudentList& students,
                    const ExamList& exams,
                    const std::string& studentId,
                    const std::string& examId,
                    int subject,
                    double score,
-                   bool hasScore=true)
+                   bool hasScore)
                 
 {
     StudentNode* student = students.find(studentId);
@@ -283,10 +345,11 @@ Result updateScore(StudentList& students,
     {
         return Result::NotFound;   // 考试不存在
     }
-    if(student->scores.find(examId)==nullptr)
+    ScoreNode* sn = student->scores.find(examId);   
+    if (sn == nullptr) 
     {
-        return Result::DupId;      // 该生该场成绩不存在
-    }
+        return Result::NotFound;     // 该生该场成绩不存在
+    }    
     if (subject < 0 || subject >= SUBJECT_COUNT || !exam->included[subject]) 
     {
         return Result::Invalid;                            // 科目无效
@@ -297,27 +360,21 @@ Result updateScore(StudentList& students,
         {
             return Result::Invalid;                            
         }
-        if (std::fabs(score * 100.0 - std::round(score * 100.0)) ==0) 
+        if (std::fabs(score * 100.0 - std::round(score * 100.0)) >1e-6) 
         {
             return Result::Invalid;   // 最多两位小数
         }
-        student->scores.find(examId)->score[subject] = score;
-        student->scores.find(examId)->hasScore[subject] = true;
     } 
+    if (hasScore) 
+    { 
+        sn->score[subject] = score; sn->hasScore[subject] = true; 
+    }
     else
     {
-        student->scores.find(examId)->score[subject] = 0.0;
-        student->scores.find(examId)->hasScore[subject] = false;
+        sn->score[subject] = 0.0;
+        sn->hasScore[subject] = false;
     }
-    double total = 0.0;
-    for (int i = 0; i < SUBJECT_COUNT; ++i) 
-    {
-        if (exam->included[i] && student->scores.find(examId)->hasScore[i]) 
-        {
-            total += student->scores.find(examId)->score[i];
-        }
-    }
-    student->scores.find(examId)->total = total;
+    sn->total = computeTotal(sn);
     return Result::Ok;
 }
 
