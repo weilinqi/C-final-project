@@ -1,9 +1,9 @@
 # D 模块 M1：接口交接记录（给 A / C）
 
 > 提交人：吴宇萱（D，学号 26123339）  
-> 阶段：M1 设计交接；2026-12-22 按 M2 实现同步修正行为描述，**不宣称 M3 功能已实现**  
-> 交付头文件：`include/service_stat.h`、`include/chart.h`（本次新建/补全，仅声明）  
-> 实现状态：`src/service_stat.cpp` 已实现 `calcExamStats` 与 `calcSubjectStats`（M2）；四个 M3 函数仍为安全占位；`src/chart.cpp` 属 M3
+> 阶段：M1 设计交接；M2 实现同步（2026-12-22）；M3 全部已确认接口生效同步（2026-12-25）  
+> 交付头文件：`include/service_stat.h`、`include/chart.h`  
+> 实现状态：`src/service_stat.cpp` 六个统计函数与 `src/chart.cpp` 两个图表接口均已实现；新增函数 `calcStudentSubjectRates`、`calcClassSubjectRates` 与双组 `exportRadarHtml` 重载待 A 同步总计划第 3 节签名后补齐
 
 ## 1. 交接范围与边界
 
@@ -22,6 +22,8 @@
 | | `fullScore` | 该场该科满分 | 该场不考该科时为 0；计入但该科无人有成绩时仍保留该场满分 |
 | | `rate` | 平均得分率 = 平均分 ÷ 满分 | 满分 0 时为 0 |
 | | `passRate` | 该科及格率（≥满分×0.6） | `validCount==0` 时为 0 |
+| | `maxScore` / `minScore` | 该科有效成绩最高/最低分（M3 首轮确认追加） | 用首个有效值初始化，含有效零分；无有效成绩为 0 |
+| | `distribution[5]` | 该科有效成绩按得分率五档人数（M3 首轮确认追加） | 下标 0~4 对应 <60%、60~<70%、70~<80%、80~<90%、≥90%；及格与分界用两位小数整数交叉比较 |
 | `ExamStats` | `examId` | 考试编号 | 输入无效考试时原样回填 |
 | | `validCount` | 该场"成绩完整"学生数 | 与单科 `validCount` 人群不同，见统计文档 |
 | | `averageTotal` / `maxTotal` / `minTotal` | 完整学生总分的平均/最高/最低 | 无完整学生时全 0 |
@@ -39,23 +41,26 @@
 |---|---|---|---|---|
 | `calcExamStats` | `students`, `exams`, `examId`, `out` | void，填充 `out` | 缺任意计入科目者不计入总分统计人群 | 考试不存在 → `out` 全部清零，`examId` 原样回填；考试存在但无完整学生 → 总分六项与分布为 0，**`subjects[9]` 仍按九科填充下标与考试满分** |
 | `calcSubjectStats` | `students`, `exams`, `examId`, `out[]`, `maxOut` | 返回 `min(maxOut, 9)`；`out==nullptr` 或 `maxOut<=0` 返回 0 | 该科缺考者不进该科分母 | 考试不存在或空指针/容量 ≤0 → 返回 0 且不写数组；考试存在时即使某科无有效成绩也占一个 `SubjectRate`：计入科目保留 `fullScore` 且 `validCount=0`，不考科目 `fullScore=0` |
-| `calcStudentTrend` | `students`, `exams`, `studentId`, `subject`, `out[]`, `maxOut` | 返回点数 | 该场缺考/不考 → 生成 `rank=-1` 占位点 | 学生不存在 → 返回 0；`subject` 越界暂按 `ALL_SUBJECTS`（待确认） |
-| `calcClassTrend` | `students`, `exams`, `className`, `subject`, `out[]`, `maxOut` | 返回点数 | 无成绩完整学生（总分）或无该科成绩者（单科）→ `rank=-1` 占位点 | 班级无匹配学生 → 返回 0 |
-| `findWeakSubjects` | `students`, `exams`, `examId`, `threshold`, `out[]`, `maxOut` | 返回薄弱科数（≤`maxOut`） | 缺考不进分母；只判计入且满分>0 的科目 | 无数据 → 返回 0 |
-| `rankProgress` | `students`, `exams`, `firstExamId`, `secondExamId` | void，控制台输出 | 缺科学生不参与排名 | 任一考试不存在或无可比学生 → 输出提示后返回 |
+| `calcStudentTrend` | `students`, `exams`, `studentId`, `subject`, `out[]`, `maxOut` | 返回点数（≤`maxOut`），按日期升序、同日编号字典序 | 缺考/不考/无记录/无可比总分 → `rank=-1`；单科有效点 `rank=0`；个人总分有效点 `rank` 为两位小数精度并列跳号名次 | 学生不存在、`subject` 非法、空输出或非正容量 → 返回 0 |
+| `calcClassTrend` | `students`, `exams`, `className`, `subject`, `out[]`, `maxOut` | 返回点数（≤`maxOut`），与个人趋势同序 | 无成绩完整学生（总分）或无该科成绩者（单科）→ `rank=-1`；有效点 `rank=0` | 班级无匹配学生、非法科目、空输出或非正容量 → 返回 0 |
+| `findWeakSubjects` | `students`, `exams`, `examId`, `threshold`, `out[]`, `maxOut` | 返回薄弱科数（≤`maxOut`），按九科顺序 | 缺考不进分母；只判计入、满分>0、`validCount>0` 且 `rate<threshold` 的科目 | 阈值超出 `[0,1]`（含 NaN）、考试不存在、空输出或非正容量 → 返回 0 |
+| `rankProgress` | `students`, `exams`, `firstExamId`, `secondExamId` | void，控制台输出进退步榜与汇总 | 只比较两场均成绩完整者可排名学生；进步值=前场名次−后场名次，降序、同值学号升序 | 任一考试不存在、同一场或无可比学生 → 输出提示后返回 |
 
 ## 4. 图表函数交接
 
 | 函数 | 输入 | 输出 | 空数据行为 |
 |---|---|---|---|
-| `exportTrendHtml` | `filePath`, `title`, `points[]`, `count` | bool：成功 `true` | `count<=0` 或 `points==nullptr` → `false`，不生成文件；`rank<0` 点画空心并断线 |
-| `exportRadarHtml` | `filePath`, `title`, `studentName`, `rates[]`, `count` | bool：成功 `true` | `count<=0` 或 `rates==nullptr` → `false`，不生成文件；`validCount==0` 科目标"无数据" |
+| `exportTrendHtml` | `filePath`, `title`, `points[]`, `count` | bool：成功 `true` | `count<=0`、`points==nullptr`、全无有效点、非有限值或写入失败 → `false`，不生成文件；`rank<0` 点画空心并断线 |
+| `exportRadarHtml` | `filePath`, `title`, `studentName`, `rates[]`, `count` | bool：成功 `true` | `count<=0`、`rates==nullptr`、全无有效科目、非法 `subject` 下标、非有限值或写入失败 → `false`，不生成文件；`validCount==0` 科目标"无数据" |
+
+- 写出采用临时文件 + 备份替换，失败时清理临时文件并恢复已有有效文件；所有外来文本（标题、姓名、班级、考试编号）写入 HTML/SVG 前转义 `& < > " '`。
+- 双组 `exportRadarHtml` 重载（个人 + 所属班级）待 A 同步总计划第 3 节签名后补齐声明与调用示例。
 
 ## 5. C 菜单调用顺序（建议，供集成参考）
 
 1. 统计类菜单项：读取用户选择的考试编号/学生/班级 → 调用对应 `stats::*` 函数 → 把结果传给 `ui_menu` 的输出函数打印表格。
 2. 图表类菜单项：先调用 `stats::calcStudentTrend` 或 `calcClassTrend` 得到 `TrendPoint[]`，若返回点数 0 则打印"暂无可显示的统计数据"并结束；否则拼好 `filePath` 调用 `chart::exportTrendHtml`，按返回值打印成功/失败提示。
-3. 雷达图菜单项：先调用 `stats::calcSubjectStats` 得到 `SubjectRate[]`，若返回 0 则打印提示；否则调用 `chart::exportRadarHtml`，按返回值提示。
+3. 雷达图菜单项：先调用 `stats::calcSubjectStats` 得到 `SubjectRate[]`，若返回 0 则打印提示；否则调用 `chart::exportRadarHtml`，按返回值提示。个人/班级对象区分与双组对比待 A 同步 `calcStudentSubjectRates`、`calcClassSubjectRates` 及双组 `exportRadarHtml` 重载签名后接入。
 4. 进步榜菜单项：读取两场考试编号 → 调用 `stats::rankProgress`，函数内部直接输出。
 5. C 只使用 `service.h`（含 `service_query.h`、`service_stat.h`）与 `chart.h`，不访问 D 的 `.cpp` 内部实现。
 
@@ -68,4 +73,5 @@
 5. 雷达图九科名称复用 `SUBJECT_NAMES`、缺考科目图例规则。
 
 > 上述事项在评审确认前，实现不得写死；若评审改动，先同步修改两份口径文档与本记录，再由 D 在 M2 实现。  
-> 2026-12-23 同步：总分统计人群采用当前实现的"成绩完整"口径，其正式确认状态由 A 记录；单科字段方案 A 仍待 A 明确确认并协调公共头文件同步，未确认前不修改 `SubjectRate`。
+> 2026-12-23 同步：总分统计人群采用当前实现的"成绩完整"口径，其正式确认状态由 A 记录；单科字段方案 A 仍待 A 明确确认并协调公共头文件同步。  
+> 2026-12-25 同步：单科字段方案 A 已按 A《给 D 的 M3 任务说明》第 2、3 节首轮确认生效；四个特色统计函数与两个图表接口已实现。尚待 A 同步《M3 分工与最终交付计划》第 3 节的 `calcStudentSubjectRates`、`calcClassSubjectRates` 与双组 `exportRadarHtml` 重载签名后补齐并给 C 调用示例。

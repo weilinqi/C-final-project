@@ -1,10 +1,22 @@
 #include "service_stat.h"
 
-// M2 统计实现：只实现 calcExamStats 与 calcSubjectStats。
-// 趋势 / 强弱科 / 进步榜 属 M3，本文件对其给出可链接的安全占位，避免 M2 完整构建出现 undefined reference。
-// 口径依据：docs/D-统计口径说明.md（M2 待确认项已在该文档标注，本实现采用其中建议口径）。
+#include <algorithm>
+#include <cmath>
+#include <iostream>
+#include <vector>
+
+// M2/M3 统计实现：
+// - calcExamStats / calcSubjectStats：总分与单科基础统计（含 M3 单科最高/最低/五档）。
+// - calcStudentTrend / calcClassTrend / findWeakSubjects / rankProgress：M3 特色统计。
+// 口径依据：docs/D-统计口径说明.md、docs/D-M2-统计验证与调试记录.md、A《给 D 的 M3 任务说明》。
+// 分数按两位小数存储，同分与五档分界使用 scoreKey（分×100 取整）做整数比较，避免浮点误判。
 
 namespace {
+
+// 将两位小数分数映射到整数百分分（150.25 -> 15025）。
+long long scoreKey(double value) {
+    return std::llround(value * 100.0);
+}
 
 // 该场考试的总满分：只累加计入且满分大于 0 的科目。
 double totalFullScore(const ExamNode* exam) {
@@ -31,12 +43,32 @@ bool isCompleteForExam(const ScoreNode* node, const ExamNode* exam) {
 }
 
 // 得分率五档：0:<60%，1:60%~<70%，2:70%~<80%，3:80%~<90%，4:>=90%。
-int rateBucket(double rate) {
-    if (rate < 0.6) return 0;
-    if (rate < 0.7) return 1;
-    if (rate < 0.8) return 2;
-    if (rate < 0.9) return 3;
+// 用整数百分分交叉相乘，保证 60%/70%/80%/90% 分界精确，且与及格线一致。
+int rateBucketByKey(long long valueKey, long long fullKey) {
+    if (fullKey <= 0) return 0;
+    if (valueKey * 100 < fullKey * 60) return 0;
+    if (valueKey * 100 < fullKey * 70) return 1;
+    if (valueKey * 100 < fullKey * 80) return 2;
+    if (valueKey * 100 < fullKey * 90) return 3;
     return 4;
+}
+
+bool passedByKey(long long valueKey, long long fullKey) {
+    return fullKey > 0 && valueKey * 100 >= fullKey * 60;
+}
+
+void resetSubjectRate(SubjectRate& out, int subject) {
+    out.subject = static_cast<SubjectIndex>(subject);
+    out.validCount = 0;
+    out.averageScore = 0.0;
+    out.fullScore = 0.0;
+    out.rate = 0.0;
+    out.passRate = 0.0;
+    out.maxScore = 0.0;
+    out.minScore = 0.0;
+    for (int i = 0; i < 5; ++i) {
+        out.distribution[i] = 0;
+    }
 }
 
 // 填充单科统计结果（calcExamStats 与 calcSubjectStats 共用同一口径）。
@@ -44,13 +76,7 @@ void fillSubjectRate(const StudentList& students,
                      const ExamNode* exam,
                      int subject,
                      SubjectRate& out) {
-    out.subject = static_cast<SubjectIndex>(subject);
-    out.validCount = 0;
-    out.averageScore = 0.0;
-    out.fullScore = 0.0;
-    out.rate = 0.0;
-    out.passRate = 0.0;
-
+    resetSubjectRate(out, subject);
     if (exam == nullptr) {
         return;
     }
@@ -59,20 +85,31 @@ void fillSubjectRate(const StudentList& students,
     }
 
     out.fullScore = exam->fullScore[subject];
-    const double passLine = out.fullScore * 0.6;
+    const long long fullKey = scoreKey(out.fullScore);
     double sum = 0.0;
     int passCount = 0;
+    bool hasFirst = false;
 
     for (const StudentNode* s = students.head(); s != nullptr; s = s->next) {
         const ScoreNode* sn = s->scores.find(exam->id);
         if (sn == nullptr || !sn->hasScore[subject]) {
             continue; // 缺考 / 无记录 / 不考：不进入单科分母。
         }
-        ++out.validCount;
-        sum += sn->score[subject]; // 有效零分照常计入。
-        if (sn->score[subject] >= passLine) {
-            ++passCount;
+        const double value = sn->score[subject];
+        const long long key = scoreKey(value);
+        if (!hasFirst) {
+            out.maxScore = value;
+            out.minScore = value;
+            hasFirst = true;
+        } else {
+            if (value > out.maxScore) out.maxScore = value;
+            if (value < out.minScore) out.minScore = value;
         }
+        ++out.validCount;
+        sum += value; // 有效零分照常计入人数、最高最低与分布。
+        if (passedByKey(key, fullKey)) ++passCount;
+        const int bucket = rateBucketByKey(key, fullKey);
+        if (bucket >= 0 && bucket < 5) ++out.distribution[bucket];
     }
 
     if (out.validCount > 0) {
@@ -93,13 +130,71 @@ void resetExamStats(ExamStats& out) {
         out.distribution[i] = 0;
     }
     for (int i = 0; i < SUBJECT_COUNT; ++i) {
-        out.subjects[i].subject = static_cast<SubjectIndex>(i);
-        out.subjects[i].validCount = 0;
-        out.subjects[i].averageScore = 0.0;
-        out.subjects[i].fullScore = 0.0;
-        out.subjects[i].rate = 0.0;
-        out.subjects[i].passRate = 0.0;
+        resetSubjectRate(out.subjects[i], i);
     }
+}
+
+// 按考试日期升序、同日按编号字典序排列考试指针，使用局部数组，不改动主链。
+std::vector<const ExamNode*> orderedExams(const ExamList& exams) {
+    std::vector<const ExamNode*> result;
+    for (const ExamNode* e = exams.head(); e != nullptr; e = e->next) {
+        result.push_back(e);
+    }
+    std::stable_sort(result.begin(), result.end(),
+                     [](const ExamNode* a, const ExamNode* b) {
+                         if (a->date != b->date) return a->date < b->date;
+                         return a->id < b->id;
+                     });
+    return result;
+}
+
+// 个人总分在某场完整人群中的名次：同分并列并跳号（1 + 严格高于自己的人数）。
+int personalTotalRank(const StudentList& students, const ExamNode* exam, long long totalKey) {
+    int rank = 1;
+    for (const StudentNode* s = students.head(); s != nullptr; s = s->next) {
+        const ScoreNode* sn = s->scores.find(exam->id);
+        if (!isCompleteForExam(sn, exam)) continue;
+        if (scoreKey(sn->total) > totalKey) ++rank;
+    }
+    return rank;
+}
+
+struct RankEntry {
+    const StudentNode* student = nullptr;
+    long long totalKey = 0;
+    int rank = 0;
+};
+
+// 计算某场考试完整人群的总分名次（同分并列并跳号，两位小数精度）。
+std::vector<RankEntry> examTotalRanks(const StudentList& students,
+                                      const ExamNode* exam) {
+    std::vector<RankEntry> rows;
+    for (const StudentNode* s = students.head(); s != nullptr; s = s->next) {
+        const ScoreNode* sn = s->scores.find(exam->id);
+        if (!isCompleteForExam(sn, exam)) continue;
+        RankEntry row;
+        row.student = s;
+        row.totalKey = scoreKey(sn->total);
+        rows.push_back(row);
+    }
+    std::sort(rows.begin(), rows.end(), [](const RankEntry& a, const RankEntry& b) {
+        return a.totalKey > b.totalKey;
+    });
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+        rows[i].rank = (i > 0 && rows[i].totalKey < rows[i - 1].totalKey)
+                           ? static_cast<int>(i) + 1
+                           : (i == 0 ? 1 : rows[i - 1].rank);
+    }
+    return rows;
+}
+
+int findRank(const std::vector<RankEntry>& rows, const std::string& studentId) {
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+        if (rows[i].student != nullptr && rows[i].student->id == studentId) {
+            return rows[i].rank;
+        }
+    }
+    return 0;
 }
 
 } // namespace
@@ -122,7 +217,7 @@ void stats::calcExamStats(const StudentList& students,
     }
 
     const double full = totalFullScore(exam);
-    const double passLine = full * 0.6;
+    const long long fullKey = scoreKey(full);
     double sumTotal = 0.0;
     int passCount = 0;
     bool hasValue = false;
@@ -134,6 +229,7 @@ void stats::calcExamStats(const StudentList& students,
         }
 
         const double total = sn->total; // B 在加载时已按计入科目重算。
+        const long long key = scoreKey(total);
         ++out.validCount;
         sumTotal += total;
         if (!hasValue) {
@@ -144,16 +240,16 @@ void stats::calcExamStats(const StudentList& students,
             if (total > out.maxTotal) out.maxTotal = total;
             if (total < out.minTotal) out.minTotal = total;
         }
-        if (full > 0.0) {
-            if (total >= passLine) ++passCount;
-            const int bucket = rateBucket(total / full);
+        if (fullKey > 0) {
+            if (passedByKey(key, fullKey)) ++passCount;
+            const int bucket = rateBucketByKey(key, fullKey);
             if (bucket >= 0 && bucket < 5) ++out.distribution[bucket];
         }
     }
 
     if (out.validCount > 0) {
         out.averageTotal = sumTotal / out.validCount;
-        if (full > 0.0) {
+        if (fullKey > 0) {
             out.passRate = static_cast<double>(passCount) / out.validCount;
         }
     }
@@ -187,9 +283,39 @@ int stats::calcStudentTrend(const StudentList& students,
                             int subject,
                             TrendPoint out[],
                             int maxOut) {
-    // M3 实现：个人趋势。M2 仅提供可链接占位，不产生数据。
-    (void)students; (void)exams; (void)studentId; (void)subject; (void)out; (void)maxOut;
-    return 0;
+    if (out == nullptr || maxOut <= 0) return 0;
+    if (subject != ALL_SUBJECTS && (subject < 0 || subject >= SUBJECT_COUNT)) return 0;
+    const StudentNode* student = students.find(studentId);
+    if (student == nullptr) return 0;
+
+    const std::vector<const ExamNode*> ordered = orderedExams(exams);
+    const int totalExams = static_cast<int>(ordered.size());
+    const int count = totalExams < maxOut ? totalExams : maxOut;
+
+    for (int i = 0; i < count; ++i) {
+        const ExamNode* exam = ordered[i];
+        TrendPoint& point = out[i];
+        point.examId = exam->id;
+        point.averageScore = 0.0;
+        point.rate = 0.0;
+        point.rank = -1; // 默认无数据哨兵
+
+        const ScoreNode* sn = student->scores.find(exam->id);
+        if (subject == ALL_SUBJECTS) {
+            if (isCompleteForExam(sn, exam)) {
+                const double full = totalFullScore(exam);
+                point.averageScore = sn->total;
+                point.rate = full > 0.0 ? sn->total / full : 0.0;
+                point.rank = personalTotalRank(students, exam, scoreKey(sn->total));
+            }
+        } else if (exam->included[subject] && exam->fullScore[subject] > 0.0 &&
+                   sn != nullptr && sn->hasScore[subject]) {
+            point.averageScore = sn->score[subject];
+            point.rate = point.averageScore / exam->fullScore[subject];
+            point.rank = 0; // 单科有效点无排名
+        }
+    }
+    return count;
 }
 
 int stats::calcClassTrend(const StudentList& students,
@@ -198,9 +324,60 @@ int stats::calcClassTrend(const StudentList& students,
                           int subject,
                           TrendPoint out[],
                           int maxOut) {
-    // M3 实现：班级趋势。M2 仅提供可链接占位，不产生数据。
-    (void)students; (void)exams; (void)className; (void)subject; (void)out; (void)maxOut;
-    return 0;
+    if (out == nullptr || maxOut <= 0 || className.empty()) return 0;
+    if (subject != ALL_SUBJECTS && (subject < 0 || subject >= SUBJECT_COUNT)) return 0;
+
+    bool hasClass = false;
+    for (const StudentNode* s = students.head(); s != nullptr; s = s->next) {
+        if (s->className == className) {
+            hasClass = true;
+            break;
+        }
+    }
+    if (!hasClass) return 0;
+
+    const std::vector<const ExamNode*> ordered = orderedExams(exams);
+    const int totalExams = static_cast<int>(ordered.size());
+    const int count = totalExams < maxOut ? totalExams : maxOut;
+
+    for (int i = 0; i < count; ++i) {
+        const ExamNode* exam = ordered[i];
+        TrendPoint& point = out[i];
+        point.examId = exam->id;
+        point.averageScore = 0.0;
+        point.rate = 0.0;
+        point.rank = -1;
+
+        int validCount = 0;
+        double sum = 0.0;
+        double full = 0.0;
+        if (subject == ALL_SUBJECTS) {
+            full = totalFullScore(exam);
+            for (const StudentNode* s = students.head(); s != nullptr; s = s->next) {
+                if (s->className != className) continue;
+                const ScoreNode* sn = s->scores.find(exam->id);
+                if (!isCompleteForExam(sn, exam)) continue;
+                ++validCount;
+                sum += sn->total;
+            }
+        } else if (exam->included[subject] && exam->fullScore[subject] > 0.0) {
+            full = exam->fullScore[subject];
+            for (const StudentNode* s = students.head(); s != nullptr; s = s->next) {
+                if (s->className != className) continue;
+                const ScoreNode* sn = s->scores.find(exam->id);
+                if (sn == nullptr || !sn->hasScore[subject]) continue;
+                ++validCount;
+                sum += sn->score[subject];
+            }
+        }
+
+        if (validCount > 0) {
+            point.averageScore = sum / validCount;
+            point.rate = full > 0.0 ? point.averageScore / full : 0.0;
+            point.rank = 0; // 班级有效点无排名
+        }
+    }
+    return count;
 }
 
 int stats::findWeakSubjects(const StudentList& students,
@@ -209,15 +386,82 @@ int stats::findWeakSubjects(const StudentList& students,
                             double threshold,
                             SubjectRate out[],
                             int maxOut) {
-    // M3 实现：强弱科筛选。M2 仅提供可链接占位，不产生数据。
-    (void)students; (void)exams; (void)examId; (void)threshold; (void)out; (void)maxOut;
-    return 0;
+    if (out == nullptr || maxOut <= 0) return 0;
+    if (!(threshold >= 0.0 && threshold <= 1.0)) return 0; // 非法阈值（含 NaN）返回 0
+
+    SubjectRate rates[SUBJECT_COUNT];
+    if (calcSubjectStats(students, exams, examId, rates, SUBJECT_COUNT) == 0) return 0;
+
+    const double eps = 1e-12; // 避免 60% 等精确分界因浮点误差误判
+    int count = 0;
+    for (int i = 0; i < SUBJECT_COUNT && count < maxOut; ++i) {
+        if (rates[i].validCount > 0 && rates[i].fullScore > 0.0 &&
+            rates[i].rate < threshold - eps) {
+            out[count++] = rates[i];
+        }
+    }
+    return count;
 }
 
 void stats::rankProgress(const StudentList& students,
                          const ExamList& exams,
                          const std::string& firstExamId,
                          const std::string& secondExamId) {
-    // M3 实现：进步榜。M2 仅提供可链接占位，不产生数据。
-    (void)students; (void)exams; (void)firstExamId; (void)secondExamId;
+    const ExamNode* first = exams.find(firstExamId);
+    const ExamNode* second = exams.find(secondExamId);
+    if (first == nullptr || second == nullptr) {
+        std::cout << "进步榜：考试不存在，无法比较。\n";
+        return;
+    }
+    if (firstExamId == secondExamId) {
+        std::cout << "进步榜：两场考试相同，无法比较。\n";
+        return;
+    }
+
+    const std::vector<RankEntry> firstRanks = examTotalRanks(students, first);
+    const std::vector<RankEntry> secondRanks = examTotalRanks(students, second);
+
+    struct ProgressRow {
+        const StudentNode* student = nullptr;
+        int firstRank = 0;
+        int secondRank = 0;
+        int delta = 0;
+    };
+    std::vector<ProgressRow> rows;
+    for (std::size_t i = 0; i < firstRanks.size(); ++i) {
+        const int r2 = findRank(secondRanks, firstRanks[i].student->id);
+        if (r2 <= 0) continue; // 只比较两场均可排名的学生
+        ProgressRow row;
+        row.student = firstRanks[i].student;
+        row.firstRank = firstRanks[i].rank;
+        row.secondRank = r2;
+        row.delta = row.firstRank - row.secondRank; // 正数表示名次前进
+        rows.push_back(row);
+    }
+
+    if (rows.empty()) {
+        std::cout << "进步榜：两场考试没有可比的成绩完整学生。\n";
+        return;
+    }
+
+    std::sort(rows.begin(), rows.end(), [](const ProgressRow& a, const ProgressRow& b) {
+        if (a.delta != b.delta) return a.delta > b.delta;
+        return a.student->id < b.student->id; // 同进步值按学号字典序
+    });
+
+    int advanced = 0, declined = 0, same = 0;
+    std::cout << "进步榜：" << firstExamId << " -> " << secondExamId << "\n";
+    std::cout << "学号 姓名 班级 前场名次 后场名次 进步值 状态\n";
+    for (std::size_t i = 0; i < rows.size(); ++i) {
+        const ProgressRow& r = rows[i];
+        const char* status = r.delta > 0 ? "前进" : (r.delta < 0 ? "后退" : "持平");
+        if (r.delta > 0) ++advanced;
+        else if (r.delta < 0) ++declined;
+        else ++same;
+        std::cout << r.student->id << " " << r.student->name << " " << r.student->className
+                  << " " << r.firstRank << " " << r.secondRank << " " << r.delta << " "
+                  << status << "\n";
+    }
+    std::cout << "汇总：前进 " << advanced << " 人，后退 " << declined << " 人，持平 "
+              << same << " 人。\n";
 }
