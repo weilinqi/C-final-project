@@ -48,6 +48,18 @@ A 已在真实链表和正式文件实现上补测，文件模块 100 项、完�
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\test-b-m2.ps1
 ```
 
+### A 的 M3 当前进度
+
+已提供 [完整项目构建脚本](tools/build-project.ps1) 和 VS Code 默认项目构建/调试入口，支持 Debug、Release 及静态运行库构建；图表源码到位后自动接入。公共规则采用 [M3 接口与口径](docs/M3-公共接口与口径.md)，D 同步统计和图表声明实现，C 接入业务菜单。
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\build-project.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\build-project.ps1 -Run
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\build-project.ps1 -Configuration Release -StaticRuntime
+```
+
+当前 Debug/Release 构建、A 的 85 项回归、A 源码静态分析和 GDB 入口断点通过。Release 在仅系统 PATH 的独立目录中完成加载、保存与重启验证。详见 [A 的 M3 进度与验收](docs/A-M3进度与验收.md)。
+
 ## 3. 功能目标
 
 ### 基础功能
