@@ -1,6 +1,6 @@
 # 学生成绩管理系统
 
-> 高级语言程序设计课程设计｜C++17｜M1 已归档，A 的 M2 基础模块已完成
+> 高级语言程序设计课程设计｜C++17｜M2 阶段归档，剩余工作转入 M3
 
 ## 1. 项目简介
 
@@ -18,7 +18,7 @@
 
 ## 2. 当前状态
 
-M1 设计资料已归档，当前进入 M2 基础实现阶段，以下 M1 材料已具备。
+2026-12-25，A 已确认按当前成果归档 M2，其余未完成工作转入 M3。实际归档范围、验证结果及后续分工见 [M2 归档与 M3 交接](docs/M2-归档与M3交接.md)。以下 M1 材料已具备。
 
 - 项目目录和 Git 协作规范
 - 九科成绩数据结构
@@ -32,13 +32,33 @@ M1 设计资料已归档，当前进入 M2 基础实现阶段，以下 M1 材料
 
 ### A 的 M2 进展
 
-A 已完成链表稳定排序支持、小数与缺考输入、输入结束处理、主动保存与退出保存的统一流程，85 项独立回归检查通过。入口与 B 现有文件模块的 27 项隔离冒烟检查通过，正式全项目集成需待 B/C/D 的实现交付后继续。接口及验证情况见 [A 的 M2 交接与验证记录](docs/A-M2-交接与验证.md)。
+A 已完成链表稳定排序支持、小数与缺考输入、输入结束处理、主动保存与退出保存的统一流程，85 项独立回归检查通过。入口与 B 现有文件模块的 27 项隔离冒烟检查通过，B 的正式文件实现与 D 的基础统计已到位，后续继续补齐 C 的考试、排序、排名和统计菜单并完成全量集成。接口及验证情况见 [A 的 M2 交接与验证记录](docs/A-M2-交接与验证.md)。
 
 在项目根目录可运行 A 的独立回归。
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\test-a-m2.ps1
 ```
+
+### B 文件模块的 M2 验证补充
+
+A 已在真实链表和正式文件实现上补测，文件模块 100 项、完整应用文件流程 29 项检查通过，覆盖保存重读、备份恢复、异常数据确认和菜单修改后的重启查询。测试与运行交接见 [B 的 M2 测试记录](docs/B-M2测试记录.md) 和 [编译运行说明](docs/B-编译运行说明.md)。
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\test-b-m2.ps1
+```
+
+### A 的 M3 当前进度
+
+已提供 [完整项目构建脚本](tools/build-project.ps1) 和 VS Code 默认项目构建/调试入口，支持 Debug、Release 及静态运行库构建；图表源码到位后自动接入。公共规则采用 [M3 接口与口径](docs/M3-公共接口与口径.md)，D 同步统计和图表声明实现，C 接入业务菜单。
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\build-project.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\build-project.ps1 -Run
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\build-project.ps1 -Configuration Release -StaticRuntime
+```
+
+当前 Debug/Release 构建、A 的 85 项回归、A 源码静态分析和 GDB 入口断点通过。Release 在仅系统 PATH 的独立目录中完成加载、保存与重启验证。详见 [A 的 M3 进度与验收](docs/A-M3进度与验收.md)。
 
 ## 3. 功能目标
 
@@ -112,7 +132,7 @@ C-final-project/
 
 ## 6. 编译与运行
 
-以下为 M2 完成后的完整项目构建方式。M1 阶段源码尚未全部创建，暂时不能直接使用完整构建命令。
+以下命令已在当前 M2 源码上完成构建。考试管理、排序、排名和统计菜单当前显示待实现，后续继续补齐。
 
 ### 配置 GCC
 
@@ -133,7 +153,6 @@ g++ -std=c++17 -Wall -Wextra -Iinclude `
     src/fileio.cpp `
     src/service_query.cpp `
     src/service_stat.cpp `
-    src/chart.cpp `
     src/ui_input.cpp `
     src/ui_menu.cpp `
     src/main.cpp `

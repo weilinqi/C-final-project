@@ -1,7 +1,8 @@
 #include "ui_menu.h"
-
-#include <bits/stdc++.h>
-
+#include <cmath>
+#include <iomanip>
+#include <iostream>
+#include <string>
 #include "chart.h"      // M3 图表导出，暂未使用
 #include "service.h"    // 汇总头：query:: 与 stats::
 #include "ui_input.h"   // readInt / readLine / readScore / pauseScreen
@@ -187,7 +188,7 @@ void menuScore(ExamList& exams, StudentList& students)
         switch (c)
         {
             case 1:
-            {        //新增成绩
+            {
                 const std::string studentId=readValidStudentId("请输入学号：");
                 const std::string examId=readValidExamId("请输入考试编号：");
                 const ExamNode* exam = exams.find(examId);
@@ -200,8 +201,10 @@ void menuScore(ExamList& exams, StudentList& students)
                 bool hasScore[SUBJECT_COUNT] = {false};
                 for (int i = 0; i < SUBJECT_COUNT; i++)
                 {
-                    if (exam->included[i])
-                    continue;      
+                    if (!exam->included[i])
+                    {
+                        continue; 
+                    }     
                     hasScore[i] = ui::readScore(std::string("请输入") + SUBJECT_NAMES[i] + "成绩（- 表示缺考）：",
                     exam->fullScore[i], scores[i]);
                 }
@@ -225,7 +228,7 @@ void menuScore(ExamList& exams, StudentList& students)
                 }
                 break;
             }
-            case2:
+            case 2:
             {             // 修改成绩
             const std::string studentId = readValidStudentId("请输入学号：");
             const std::string examId = readValidExamId("请输入考试编号：");
@@ -286,10 +289,10 @@ void menuScore(ExamList& exams, StudentList& students)
             break;                                
         }
         ui::pauseScreen();
-        }
     }
-   
 }
+   
+
 
 // ---------- 子菜单：查询 ----------
 void menuQuery(const ExamList& exams, const StudentList& students) 
@@ -339,6 +342,41 @@ void menuQuery(const ExamList& exams, const StudentList& students)
         ui::pauseScreen();
     }
 }
+    // ---------- 子菜单：考试维护（待实现） ----------
+
+void menuExam(ExamList& exams, StudentList& students) {
+    (void)exams;
+    (void)students;
+    std::cout << "考试信息管理待实现。\n";
+}
+
+// ---------- 子菜单：排序（待实现） ----------
+
+void menuSort(ExamList& exams, StudentList& students) 
+{
+    (void)exams;
+    (void)students;
+    std::cout << "排序待实现。\n";
+}
+
+// ---------- 子菜单：排名（待实现） ----------
+
+void menuRank(const ExamList& exams, const StudentList& students) 
+{
+
+    (void)exams;
+    (void)students;
+    std::cout << "排名待实现。\n";
+}
+
+// ---------- 子菜单：统计（待实现） ----------
+
+void menuStat(const ExamList& exams, const StudentList& students) {
+    (void)exams;
+    (void)students;
+    std::cout << "统计待实现。\n";
+}
+
 
 } // namespace
 
@@ -394,7 +432,4 @@ bool handleMenuChoice(int choice, ExamList& exams, StudentList& students)
     return true;
 }
 
-
-
-
-} // namespace ui
+}
