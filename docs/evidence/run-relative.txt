@@ -1,0 +1,433 @@
+list.cpp
+fileio.cpp
+b-m2.cpp
+Generating Code...
+B M2 checks 100, failures 0
+list.cpp
+fileio.cpp
+service_query.cpp
+service_stat.cpp
+ui_input.cpp
+ui_menu.cpp
+C:\Users\阿苓Sternenzelt\Documents\Codex\2026-12-12\pi\work\latest-b\src\ui_menu.cpp(234): warning C4100: 'exams': unreferenced parameter
+chart.cpp
+main.cpp
+Generating Code...
+PASS normal application exit
+PASS normal report 3/6/13/0
+PASS manual and exit backups
+PASS normal pending cleared
+PASS normal saved data reload
+PASS declined invalid data exit
+PASS invalid report 2/2/4/28
+PASS declined original exams.txt retained
+PASS declined original students.txt retained
+PASS declined original scores.txt retained
+PASS declined saves create no backups
+PASS confirmed invalid data save exit
+PASS confirmed manual and exit saves
+PASS cleaned data reload needs no confirmation
+PASS cleaned report 2/2/4/0
+PASS file load failure exit
+PASS load failure does not recreate missing file
+PASS load failure keeps loaded original
+PASS confirmation EOF exits
+PASS confirmation EOF preserves original
+PASS menu change save exit
+PASS menu change persisted to chosen directory
+PASS menu query finds saved student after restart
+list.cpp
+fileio.cpp
+service_query.cpp
+service_stat.cpp
+b-m3-roundtrip.cpp
+Generating Code...
+PASS load M3 demo
+PASS demo counts 5/10/22/0
+PASS add student special text
+PASS update student
+PASS add leap-date exam
+PASS add decimal scores
+PASS zero score
+PASS change to absent
+PASS refuse delete referenced exam
+PASS refuse shrink referenced exam
+PASS increase full score and rename
+PASS refuse configuration change with scores
+PASS add empty exam
+PASS change empty exam configuration
+PASS add deletion fixture
+PASS add nested score
+PASS delete student and score chain
+PASS add disposable score
+PASS delete score
+PASS sort by total
+PASS save modified data
+PASS reload modified data
+PASS list sizes roundtrip
+PASS exam identity text date
+PASS exam configuration
+PASS exam configuration
+PASS exam configuration
+PASS exam configuration
+PASS exam configuration
+PASS exam configuration
+PASS exam configuration
+PASS exam configuration
+PASS exam configuration
+PASS exam identity text date
+PASS exam configuration
+PASS exam configuration
+PASS exam configuration
+PASS exam configuration
+PASS exam configuration
+PASS exam configuration
+PASS exam configuration
+PASS exam configuration
+PASS exam configuration
+PASS exam identity text date
+PASS exam configuration
+PASS exam configuration
+PASS exam configuration
+PASS exam configuration
+PASS exam configuration
+PASS exam configuration
+PASS exam configuration
+PASS exam configuration
+PASS exam configuration
+PASS exam identity text date
+PASS exam configuration
+PASS exam configuration
+PASS exam configuration
+PASS exam configuration
+PASS exam configuration
+PASS exam configuration
+PASS exam configuration
+PASS exam configuration
+PASS exam configuration
+PASS exam identity text date
+PASS exam configuration
+PASS exam configuration
+PASS exam configuration
+PASS exam configuration
+PASS exam configuration
+PASS exam configuration
+PASS exam configuration
+PASS exam configuration
+PASS exam configuration
+PASS exam identity text date
+PASS exam configuration
+PASS exam configuration
+PASS exam configuration
+PASS exam configuration
+PASS exam configuration
+PASS exam configuration
+PASS exam configuration
+PASS exam configuration
+PASS exam configuration
+PASS exam identity text date
+PASS exam configuration
+PASS exam configuration
+PASS exam configuration
+PASS exam configuration
+PASS exam configuration
+PASS exam configuration
+PASS exam configuration
+PASS exam configuration
+PASS exam configuration
+PASS saved sort order
+PASS student identity text records
+PASS score reference
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS total recalculated
+PASS score reference
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS total recalculated
+PASS saved sort order
+PASS student identity text records
+PASS score reference
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS total recalculated
+PASS score reference
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS total recalculated
+PASS score reference
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS total recalculated
+PASS saved sort order
+PASS student identity text records
+PASS score reference
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS total recalculated
+PASS score reference
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS total recalculated
+PASS score reference
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS total recalculated
+PASS saved sort order
+PASS student identity text records
+PASS score reference
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS total recalculated
+PASS saved sort order
+PASS student identity text records
+PASS score reference
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS total recalculated
+PASS score reference
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS total recalculated
+PASS score reference
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS total recalculated
+PASS saved sort order
+PASS student identity text records
+PASS score reference
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS total recalculated
+PASS score reference
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS total recalculated
+PASS score reference
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS total recalculated
+PASS score reference
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS total recalculated
+PASS saved sort order
+PASS student identity text records
+PASS score reference
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS total recalculated
+PASS score reference
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS total recalculated
+PASS saved sort order
+PASS student identity text records
+PASS score reference
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS total recalculated
+PASS score reference
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS total recalculated
+PASS saved sort order
+PASS student identity text records
+PASS score reference
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS total recalculated
+PASS saved sort order
+PASS student identity text records
+PASS score reference
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS total recalculated
+PASS saved sort order
+PASS student identity text records
+PASS score reference
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS score value flag
+PASS total recalculated
+PASS statistics stable after reload
+PASS trend count stable
+PASS trend data stable
+PASS trend data stable
+PASS trend data stable
+PASS trend data stable
+PASS trend data stable
+PASS trend data stable
+PASS trend data stable
+B M3 checks 377, failures 0
+PASS repository fixture unchanged exams.txt
+PASS repository fixture unchanged students.txt
+PASS repository fixture unchanged scores.txt
+PASS repository fixture unchanged students.txt
+PASS repository fixture unchanged exams.txt
+PASS repository fixture unchanged scores.txt
+PASS repository fixture unchanged scores.txt
+PASS repository fixture unchanged exams.txt
+PASS repository fixture unchanged students.txt
+B application checks 32, failures 0
+Evidence directory: C:\Users\阿苓Sternenzelt\Documents\Codex\2026-12-12\pi\work\latest-b\build\b-m3-tests\6dd06b4462be400aac995a034feb4be3
