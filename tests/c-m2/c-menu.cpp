@@ -6,9 +6,11 @@
 // 重复调用 ui::showMainMenu() / ui::readInt() / ui::handleMenuChoice()，
 // 因此测试的就是用户真实敲键盘时走的那段代码。
 //
-// 编译运行见 tools/test-c-menu.ps1。
+// 编译运行见 tools/test-c-m2.ps1（与另外两个测试同一个入口）。
 
 #include <iostream>
+#include <cstdio>
+#include <fstream>
 #include <sstream>
 #include <string>
 
@@ -125,7 +127,7 @@ namespace
             "5\n0\n"   // 排序
             "6\n0\n"   // 排名
             "7\n0\n"   // 统计
-            "8\n"      // 分析与图表（M3 提示）
+            "8\n0\n"   // 分析与图表（M3 子菜单）
             "0\n";     // 退出
 
         const Session s = runSession(script, exams, students);
@@ -137,7 +139,7 @@ namespace
         check(has(s.output, "--- 排序 ---"), "菜单：选项 5 可达");
         check(has(s.output, "--- 排名 ---"), "菜单：选项 6 可达");
         check(has(s.output, "--- 统计 ---"), "菜单：选项 7 可达");
-        check(has(s.output, "分析与图表将在 M3 实现。"), "菜单：选项 8 显示 M3 阶段提示");
+        check(has(s.output, "--- 分析与图表 ---"), "菜单：选项 8 进入分析与图表子菜单");
         check(countOf(s.output, "========== 学生成绩管理系统 ==========") >= 9,
             "菜单：每个子菜单返回后回到主菜单");
         check(exams.size() == 3 && students.size() == 6, "菜单：只进不做的操作不改变数据");
@@ -483,10 +485,163 @@ namespace
         check(has(s.output, "有效人数：4"), "连续操作：E03 总分统计有效人数 4");
     }
 
+    // ============================================================
+    // 9. 分析与图表（菜单 8，M3 特色功能与导出）
+    // ============================================================
+    bool fileContains(const std::string& path, const std::string& needle)
+    {
+        std::ifstream file(path, std::ios::binary);
+        if (!file.is_open())
+        {
+            return false;
+        }
+        std::ostringstream buffer;
+        buffer << file.rdbuf();
+        return buffer.str().find(needle) != std::string::npos;
+    }
+
+    void verifyAnalysisMenu(const std::string& outDir)
+    {
+        ExamList exams;
+        StudentList students;
+        buildRealData(exams, students);
+
+        // ---------- 8.1 个人 trends：总分 / 单科 / 学号不存在 ----------
+        Session s = runSession(
+            "8\n"
+            "1\n20230101\n0\n\n"      // 个人总分趋势
+            "1\n20230101\n2\n\n"      // 个人数学趋势
+            "1\n99999999\n0\n\n"      // 学号不存在
+            "0\n"
+            "0\n",
+            exams, students);
+        check(!s.inputEnded, "分析菜单：个人趋势脚本正常结束");
+        check(has(s.output, "--- 分析与图表 ---"), "分析菜单：菜单 8 可进入");
+        check(has(s.output, "1. 个人成绩趋势") && has(s.output, "6. 导出雷达图"),
+            "分析菜单：六个特色功能全部列出");
+        check(has(s.output, "=== 20230101 总分 成绩趋势（按考试日期升序）==="),
+            "分析菜单：个人总分趋势标题");
+        check(has(s.output, "E01  期中考试  2026-04-20  899"), "分析菜单：E01 总分 899");
+        check(has(s.output, "E03  阶段测验  2026-09-20  750.75"), "分析菜单：E03 小数总分 750.75");
+        check(has(s.output, "第 2 名"), "分析菜单：个人总分显示名次");
+        check(has(s.output, "=== 20230101 数学 成绩趋势（按考试日期升序）==="),
+            "分析菜单：个人单科趋势标题");
+        check(has(s.output, "E01  期中考试  2026-04-20  132"), "分析菜单：个人数学 E01 得 132");
+        check(has(s.output, "无排名"), "分析菜单：单科有效点显示无排名");
+        check(has(s.output, "❌ 未找到学生 99999999"), "分析菜单：学号不存在有提示");
+
+        // ---------- 8.2 班级趋势：正常 / 班级不存在 ----------
+        s = runSession(
+            "8\n"
+            "2\n计科2301\n2\n\n"     // 班级数学趋势
+            "2\n无此班级\n0\n\n"      // 班级不存在
+            "0\n"
+            "0\n",
+            exams, students);
+        check(has(s.output, "=== 计科2301 数学 成绩趋势（按考试日期升序）==="),
+            "分析菜单：班级趋势标题");
+        check(has(s.output, "E01  期中考试  2026-04-20  94"), "分析菜单：计科2301 数学 E01 均分 94");
+        check(has(s.output, "❌ 未找到班级 无此班级"), "分析菜单：班级不存在有提示");
+
+        // ---------- 8.3 学科强弱项：全体 / 班级 / 个人 ----------
+        s = runSession(
+            "8\n"
+            "3\n1\nE01\n\n"           // 全体
+            "3\n2\nE01\n计科2301\n\n" // 班级
+            "3\n3\nE02\n20230104\n\n" // 个人（英语缺考、物理化学不考）
+            "0\n"
+            "0\n",
+            exams, students);
+        check(has(s.output, "=== E01 全体 九科强弱项（强项>=90%、弱项<60%）==="),
+            "分析菜单：全体强弱项标题");
+        check(has(s.output, "语文：有效人数=5  平均=97.2  满分=150  得分率=64.8%  状态=普通"),
+            "分析菜单：全体语文指标与状态");
+        check(has(s.output, "弱项（得分率<60%）共 0 科"), "分析菜单：全体弱项统计来自 findWeakSubjects");
+        check(has(s.output, "=== E01 计科2301 九科强弱项（强项>=90%、弱项<60%）==="),
+            "分析菜单：班级强弱项标题");
+        check(has(s.output, "语文：有效人数=3  平均=89.3333  满分=150  得分率=59.5556%  状态=弱项"),
+            "分析菜单：班级语文判为弱项");
+        check(has(s.output, "=== E02 20230104 九科强弱项（强项>=90%、弱项<60%）==="),
+            "分析菜单：个人强弱项标题");
+        check(has(s.output, "英语：无数据"), "分析菜单：缺考科目显示无数据");
+        check(has(s.output, "物理：无数据") && has(s.output, "化学：无数据"),
+            "分析菜单：不考科目显示无数据而非 0 分");
+
+        // ---------- 8.4 进步与退步榜 ----------
+        s = runSession(
+            "8\n"
+            "4\nE01\nE02\n\n"
+            "4\nE01\nE99\n\n"
+            "4\nE01\nE01\n\n"
+            "0\n"
+            "0\n",
+            exams, students);
+        check(has(s.output, "进步榜：E01 -> E02"), "分析菜单：进步榜标题");
+        check(has(s.output, "20230102 李四 计科2301 4 3 1 前进"), "分析菜单：李四前进 1 名");
+        check(has(s.output, "汇总：前进 1 人，后退 0 人，持平 2 人。"), "分析菜单：进步榜汇总");
+        check(has(s.output, "进步榜：考试不存在，无法比较。"), "分析菜单：进步榜考试不存在提示");
+        check(has(s.output, "进步榜：两场考试相同，无法比较。"), "分析菜单：进步榜两场相同提示");
+
+        // ---------- 8.5 趋势图导出：成功 / 失败路径 ----------
+        const std::string trendPath = outDir + "/c-menu-trend.html";
+        std::remove(trendPath.c_str());
+        s = runSession(
+            "8\n"
+            "5\n1\n20230101\n0\nC 个人趋势图\n" + trendPath + "\n\n"
+            "5\n2\n计科2301\n2\n计科2301 数学趋势\n" + outDir + "/c-menu-trend-class.html\n\n"
+            "5\n1\n20230101\n0\n坏路径\n" + outDir + "/no-such-dir/c-menu-bad.html\n\n"
+            "0\n"
+            "0\n",
+            exams, students);
+        check(has(s.output, "✅ 趋势图已导出：" + trendPath), "分析菜单：趋势图导出成功并回报完整路径");
+        check(has(s.output, "3 个考试数据点"), "分析菜单：趋势图导出提示数据点数");
+        check(fileContains(trendPath, "<svg"), "分析菜单：趋势图文件真实写出且含 SVG");
+        check(fileContains(trendPath, "C 个人趋势图"), "分析菜单：趋势图标题写入文件");
+        check(fileContains(outDir + "/c-menu-trend-class.html", "计科2301 数学趋势"),
+            "分析菜单：班级趋势图对象一致");
+        check(has(s.output, "❌ 导出失败"), "分析菜单：目录不存在时导出失败有提示");
+
+        // ---------- 8.6 雷达图导出：个人 / 班级 / 双组提示 ----------
+        const std::string radarPath = outDir + "/c-menu-radar.html";
+        const std::string radarClassPath = outDir + "/c-menu-radar-class.html";
+        std::remove(radarPath.c_str());
+        std::remove(radarClassPath.c_str());
+        const std::string radarComparePath = outDir + "/c-menu-radar-compare.html";
+        std::remove(radarComparePath.c_str());
+        s = runSession(
+            "8\n"
+            "6\n1\n20230101\nE01\nC 个人雷达图\n" + radarPath + "\n\n"
+            "6\n2\n计科2301\nE01\nC 班级雷达图\n" + radarClassPath + "\n\n"
+            "6\n3\n20230101\nE01\nC 个人与班级对比\n" + radarComparePath + "\n\n"
+            "0\n"
+            "0\n",
+            exams, students);
+        check(has(s.output, "✅ 雷达图已导出：" + radarPath), "分析菜单：个人雷达图导出成功");
+        check(fileContains(radarPath, "<svg"), "分析菜单：雷达图文件真实写出且含 SVG");
+        check(fileContains(radarPath, "C 个人雷达图"), "分析菜单：雷达图标题写入文件");
+        check(has(s.output, "✅ 雷达图已导出：" + radarClassPath), "分析菜单：班级雷达图导出成功");
+        check(fileContains(radarClassPath, "计科2301"), "分析菜单：班级雷达图对象一致");
+        check(has(s.output, "✅ 对比雷达图已导出：" + radarComparePath),
+            "分析菜单：个人与班级对比雷达图导出成功");
+        check(fileContains(radarComparePath, "<svg"), "分析菜单：对比雷达图文件真实写出且含 SVG");
+        check(fileContains(radarComparePath, "20230101 张三") &&
+                  fileContains(radarComparePath, "计科2301"),
+            "分析菜单：对比雷达图同时含个人与班级对象");
+        check(has(s.output, "20230101 张三 vs 计科2301"), "分析菜单：对比雷达图回报两个对象");
+        check(fileContains(radarPath, "对象：20230101 张三"), "分析菜单：个人雷达图对象为学号加姓名");
+
+        // ---------- 菜单 8 返回上级后主菜单仍可用 ----------
+        check(countOf(s.output, "========== 学生成绩管理系统 ==========") >= 2,
+            "分析菜单：返回上级后回到主菜单");
+    }
+
 } // namespace
 
-int main()
+int main(int argc, char** argv)
 {
+    // 图表导出测试的落盘目录：由脚本传入 build 目录，默认当前目录
+    const std::string outDir = argc > 1 ? argv[1] : ".";
+
     verifyMenuReachability();
     verifyStudentMenu();
     verifyScoreMenuAdd();
@@ -495,6 +650,7 @@ int main()
     verifySortAndRankMenu();
     verifyIllegalInputAndEnding();
     verifyContinuousOperation();
+    verifyAnalysisMenu(outDir);
 
     std::cout << "C 菜单 checks " << checks << ", failures " << failures << "\n";
     return failures == 0 ? 0 : 1;
