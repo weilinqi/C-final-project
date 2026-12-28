@@ -1,0 +1,15 @@
+list.cpp
+fileio.cpp
+b-m2.cpp
+Generating Code...
+B M2 checks 100, failures 0
+list.cpp
+fileio.cpp
+service_query.cpp
+service_stat.cpp
+ui_input.cpp
+ui_menu.cpp
+C:\Users\阿苓Sternenzelt\Documents\Codex\2026-12-12\pi\work\latest-b\src\ui_menu.cpp(234): warning C4100: 'exams': unreferenced parameter
+chart.cpp
+main.cpp
+Generating Code...
