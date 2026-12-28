@@ -7,8 +7,9 @@
 
 // M2/M3 统计实现：
 // - calcExamStats / calcSubjectStats：总分与单科基础统计（含 M3 单科最高/最低/五档）。
+// - calcStudentSubjectRates / calcClassSubjectRates：个人与班级九科得分率结果。
 // - calcStudentTrend / calcClassTrend / findWeakSubjects / rankProgress：M3 特色统计。
-// 口径依据：docs/D-统计口径说明.md、docs/D-M2-统计验证与调试记录.md、A《给 D 的 M3 任务说明》。
+// 口径依据：docs/M3-公共接口与口径.md、docs/D-统计口径说明.md、docs/D-M2-统计验证与调试记录.md。
 // 分数按两位小数存储，同分与五档分界使用 scoreKey（分×100 取整）做整数比较，避免浮点误判。
 
 namespace {
@@ -71,11 +72,14 @@ void resetSubjectRate(SubjectRate& out, int subject) {
     }
 }
 
-// 填充单科统计结果（calcExamStats 与 calcSubjectStats 共用同一口径）。
-void fillSubjectRate(const StudentList& students,
-                     const ExamNode* exam,
-                     int subject,
-                     SubjectRate& out) {
+// 填充单科统计结果（全体、个人与班级入口共用同一口径）。
+// accept 限定统计人群；全体传恒真谓词，个人传指定学生，班级传同班学生。
+template <typename AcceptStudent>
+void fillSubjectRateFor(const StudentList& students,
+                        const ExamNode* exam,
+                        int subject,
+                        AcceptStudent accept,
+                        SubjectRate& out) {
     resetSubjectRate(out, subject);
     if (exam == nullptr) {
         return;
@@ -91,6 +95,7 @@ void fillSubjectRate(const StudentList& students,
     bool hasFirst = false;
 
     for (const StudentNode* s = students.head(); s != nullptr; s = s->next) {
+        if (!accept(s)) continue;
         const ScoreNode* sn = s->scores.find(exam->id);
         if (sn == nullptr || !sn->hasScore[subject]) {
             continue; // 缺考 / 无记录 / 不考：不进入单科分母。
@@ -117,6 +122,15 @@ void fillSubjectRate(const StudentList& students,
         out.rate = out.averageScore / out.fullScore;
         out.passRate = static_cast<double>(passCount) / out.validCount;
     }
+}
+
+// 全体学生口径的单科填充。
+void fillSubjectRate(const StudentList& students,
+                     const ExamNode* exam,
+                     int subject,
+                     SubjectRate& out) {
+    fillSubjectRateFor(students, exam, subject,
+                       [](const StudentNode*) { return true; }, out);
 }
 
 void resetExamStats(ExamStats& out) {
@@ -274,6 +288,54 @@ int stats::calcSubjectStats(const StudentList& students,
         fillSubjectRate(students, exam, i, out[i]);
     }
     // 不考科目也占一个 SubjectRate（validCount=0、fullScore=0），便于按九科顺序显示。
+    return count;
+}
+
+int stats::calcStudentSubjectRates(const StudentList& students,
+                                   const ExamList& exams,
+                                   const std::string& studentId,
+                                   const std::string& examId,
+                                   SubjectRate out[], int maxOut) {
+    if (out == nullptr || maxOut <= 0) return 0;
+    const StudentNode* student = students.find(studentId);
+    const ExamNode* exam = exams.find(examId);
+    if (student == nullptr || exam == nullptr) return 0;
+
+    const int count = maxOut < SUBJECT_COUNT ? maxOut : SUBJECT_COUNT;
+    for (int i = 0; i < count; ++i) {
+        fillSubjectRateFor(students, exam, i,
+                           [student](const StudentNode* s) { return s == student; },
+                           out[i]);
+    }
+    return count;
+}
+
+int stats::calcClassSubjectRates(const StudentList& students,
+                                 const ExamList& exams,
+                                 const std::string& className,
+                                 const std::string& examId,
+                                 SubjectRate out[], int maxOut) {
+    if (out == nullptr || maxOut <= 0 || className.empty()) return 0;
+    const ExamNode* exam = exams.find(examId);
+    if (exam == nullptr) return 0;
+
+    bool hasClass = false;
+    for (const StudentNode* s = students.head(); s != nullptr; s = s->next) {
+        if (s->className == className) {
+            hasClass = true;
+            break;
+        }
+    }
+    if (!hasClass) return 0;
+
+    const int count = maxOut < SUBJECT_COUNT ? maxOut : SUBJECT_COUNT;
+    for (int i = 0; i < count; ++i) {
+        fillSubjectRateFor(students, exam, i,
+                           [&className](const StudentNode* s) {
+                               return s->className == className;
+                           },
+                           out[i]);
+    }
     return count;
 }
 

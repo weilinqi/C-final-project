@@ -1,23 +1,23 @@
 # D 模块 M3：统计与图表实现、验证与交接记录
 
 > 提交人：吴宇萱（D，学号 26123339）  
-> 阶段：M3 统计扩展、特色分析、HTML/SVG 图表与可重复验证（2026-12-25）  
-> 依据：A《给 D 的 M3 任务说明》（基于 `7565916`）、`docs/D-统计口径说明.md`、`docs/D-图表输出规格.md`、`docs/D-M2-单科字段调整建议.md`、`docs/D-M2-统计验证与调试记录.md`  
+> 阶段：M3 统计扩展、特色分析、HTML/SVG 图表与可重复验证（2026-12-25）；个人/班级九科接口与双组雷达补齐（2026-12-28）  
+> 依据：`docs/M3-公共接口与口径.md`（A 2026-12-25 采用总计划第 3 节基线）、A《给 D 的 M3 任务说明》（基于 `7565916`）、`docs/D-统计口径说明.md`、`docs/D-图表输出规格.md`、`docs/D-M2-单科字段调整建议.md`、`docs/D-M2-统计验证与调试记录.md`  
 > 关联：`include/service_stat.h`、`src/service_stat.cpp`、`include/chart.h`、`src/chart.cpp`、`tests/d-m2.cpp`、`tests/d-m3.cpp`、`tools/test-d-m2.ps1`、`tools/test-d-m3.ps1`、`tests/d-m3-expected.txt`
 
 ## 1. 本轮交付与确认来源
 
 | 文件 | 变更 | 来源 / 依据 |
 |---|---|---|
-| `include/service_stat.h` | `SubjectRate` 末尾追加 `maxScore`、`minScore`、`distribution[5]`；原有字段顺序与含义不变 | A《给 D 的 M3 任务说明》第 2、3 节首轮确认，授权 D 同步所属头文件 |
-| `src/service_stat.cpp` | 扩展 `fillSubjectRate`/`resetExamStats`；实现 `calcStudentTrend`、`calcClassTrend`、`findWeakSubjects`、`rankProgress`；总分与单科五档、及格线改为两位小数整数交叉比较 | A M3 说明第 3、4、5 节；`D-统计口径说明.md` |
-| `src/chart.cpp` | 新建，实现 `exportTrendHtml` 与单组 `exportRadarHtml` | A M3 说明第 6 节；`D-图表输出规格.md` |
-| `tests/d-m3.cpp` | 新建，真实 C++ 验证程序，预期 130 项检查 | A M3 说明第 7 节；`tests/d-m3-expected.txt` |
-| `tools/test-d-m3.ps1` | 新建，编译运行脚本（支持 `-Compiler`） | 复用 `tools/test-d-m2.ps1` 风格 |
-| `tests/d-m3-expected.txt` | 新建，手算预期对照与关键指标表 | 与 `tests/d-m3.cpp` 断言一致 |
-| D 的口径/图表/字段/接口/验证文档 | 更新为 M3 生效状态并标注确认来源 | A M3 说明第 8 节 |
+| `include/service_stat.h` | `SubjectRate` 末尾追加 `maxScore`、`minScore`、`distribution[5]`；新增 `calcStudentSubjectRates`、`calcClassSubjectRates` 声明；原有字段顺序与含义不变 | `docs/M3-公共接口与口径.md` 第 2、3 节；A M3 说明第 2、3 节 |
+| `src/service_stat.cpp` | 扩展 `fillSubjectRate`/`resetExamStats` 为可筛选人群的 `fillSubjectRateFor`；实现 `calcStudentSubjectRates`、`calcClassSubjectRates`、`calcStudentTrend`、`calcClassTrend`、`findWeakSubjects`、`rankProgress`；总分与单科五档、及格线改为两位小数整数交叉比较 | `docs/M3-公共接口与口径.md` 第 2、3、4 节；`D-统计口径说明.md` |
+| `include/chart.h` / `src/chart.cpp` | 新建 `src/chart.cpp`，实现 `exportTrendHtml`、单组 `exportRadarHtml` 与个人/班级双组 `exportRadarHtml` 重载 | `docs/M3-公共接口与口径.md` 第 5 节；`D-图表输出规格.md` |
+| `tests/d-m3.cpp` | 真实 C++ 验证程序，预期 187 项检查（原 130 项 + 2026-12-28 新增 57 项） | A M3 说明第 7 节；`tests/d-m3-expected.txt` |
+| `tools/test-d-m3.ps1` | 编译运行脚本（支持 `-Compiler`） | 复用 `tools/test-d-m2.ps1` 风格 |
+| `tests/d-m3-expected.txt` | 手算预期对照与关键指标表 | 与 `tests/d-m3.cpp` 断言一致 |
+| D 的口径/图表/字段/接口/验证文档 | 更新为 M3 生效状态并标注确认来源 | A M3 说明第 8 节；`docs/M3-公共接口与口径.md` |
 
-**尚未实现（依赖 A 同步总计划签名）：** `calcStudentSubjectRates`、`calcClassSubjectRates`、双组 `exportRadarHtml` 重载。《M3分工与最终交付计划.md》与基线 `7565916` 尚未进入本地仓库与当前 `main`；按"A 首轮确认后由 D 同步所属头文件，接口变化以 A 实际确认和所属头文件为准"的要求，D 不擅自新增这三个公共声明，待 A 给出精确参数与含义后一次补齐头文件、实现、C 调用示例与测试。
+**2026-12-28 补齐完成：** 按 A 的 `docs/M3-公共接口与口径.md` 第 3、5 节原样补齐 `calcStudentSubjectRates`、`calcClassSubjectRates` 与双组 `exportRadarHtml` 重载的声明、实现、C 调用示例与测试。此前"待 A 同步总计划签名"的依赖已消除，C 可直接接入正式菜单。
 
 ## 2. 实现口径要点
 
@@ -26,7 +26,8 @@
 - **趋势：** 按考试日期升序、同日按编号字典序，使用局部数组不改主链；总分仅成绩完整者有效，单科仅计入且有成绩者有效；有效零分为有效点，无数据 `rank=-1`，单科/班级有效点 `rank=0`，个人总分有效点 `rank` 为两位小数精度同分并列跳号名次。
 - **强弱科：** 复用 `calcSubjectStats`，按九科顺序返回 `rate < threshold - 1e-12` 的薄弱科；阈值超出 `[0,1]`（含 NaN）返回 0。
 - **进退步榜：** 两场分别按完整人群总分排名（同分并列跳号），取两场均可比学生；进步值 = 前场名次 − 后场名次；按进步值降序、同值学号字典序输出与前进/后退/持平汇总。
-- **图表：** UTF-8、HTML 内嵌手写 SVG、零外部依赖；完整转义 `& < > " '`；趋势图 `rank<0` 空心点并断线，雷达图 `validCount==0` 标"无数据"、有效零分标 `0.0%`；复用 `SUBJECT_NAMES`；空指针、非正数量、全无有效数据、非法科目、不可写路径返回 `false`；临时文件 + 备份替换保护已有有效文件。
+- **个人与班级九科结果：** 与 `calcSubjectStats` 共用同一单科填充逻辑，仅限定人群（个人一人、班级同班、全体全部）；个人有效单科 `validCount=1`、平均=最高=最低=本人得分、对应五档人数 1；对象/考试不存在、空数组或非正容量返回 0；对象存在但缺考时仍输出科目元信息与满分，人数为 0。
+- **图表：** UTF-8、HTML 内嵌手写 SVG、零外部依赖；完整转义 `& < > " '`；趋势图 `rank<0` 空心点并断线，单组雷达 `validCount==0` 标"无数据"、有效零分标 `0.0%`；双组雷达按 `subject` 下标归一化到固定九轴，蓝实线个人 + 橙虚线班级与图例，某系列无数据画空心点并标"无数据"，仅两组同科均无数据时轴标签加"（无数据）"；复用 `SUBJECT_NAMES`；空指针、非正数量、全无有效数据、非法或重复科目、不可写路径返回 `false`；临时文件 + 备份替换保护已有有效文件。
 
 ## 3. 验证证据与执行环境
 
@@ -46,10 +47,17 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\test-d-m3.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\test-d-m3.ps1 -Compiler 'C:\msys64-codex\ucrt64\bin\g++.exe'
 ```
 
-- 编译器：无。本机 `PATH` 无 `g++`/`clang++`，项目配置路径 `C:\msys64-codex\ucrt64\bin\g++.exe` 不存在（2026-12-22、12-23、12-25 三次核对一致）。
-- 输出：未产生真实 C++ 运行输出；预期汇总行 `D M3 checks 130, failures 0` 见 `tests/d-m3-expected.txt`。请 A 在 GCC 16.2.0 环境执行后把实际输出、编译器版本补入本节。
+- 编译器：无。本机 `PATH` 无 `g++`/`clang++`，项目配置路径 `C:\msys64-codex\ucrt64\bin\g++.exe` 不存在（2026-12-22、12-23、12-25、12-28 四次核对一致）。
+- 输出：未产生真实 C++ 运行输出；预期汇总行 `D M3 checks 187, failures 0` 见 `tests/d-m3-expected.txt`。请 A 在 GCC 16.2.0 环境执行后把实际输出、编译器版本补入本节。
 
-### 3.3 历史有效证据（保留来源）
+### 3.3 本次（2026-12-28）静态校验与独立复算
+
+- `tree-sitter-cpp` 解析 `include/service_stat.h`、`include/chart.h`、`src/service_stat.cpp`、`src/chart.cpp`、`tests/d-m3.cpp`：**全部无 ERROR / missing 节点**。
+- AST 精确统计 `tests/d-m3.cpp` 断言调用：原 130 项 + 个人/班级与双组雷达 57 项 = **187 项**。
+- Python 按同一口径独立复算新增期望：个人张三语文 118/150 五档 0/0/1/0/0、数学 132/150 五档 0/0/0/1/0、政治 90/100 五档 0/0/0/0/1；赵六语文 100/150 五档 0/1/0/0/0；计科2301 语文 268/3、得分率 268/450、及格 2/3、五档 1/0/1/0/1，数学平均 94、五档 1/0/0/1/1；计科2302 语文平均 109、五档 0/1/1/0/0，数学仅林八 132、五档 0/0/0/1/0；全体/班级/个人语文有效人数 5/3/1 —— **全部与断言一致**。
+- 以上为静态解析与手算复算，不是 C++ 真实运行输出。
+
+### 3.4 历史有效证据（保留来源）
 
 - 2026-12-23 A 组长复核：GCC 16.2.0 编译真实 `src/list.cpp`、`src/service_stat.cpp`、`tests/d-m2.cpp`，实际输出 `D M2 checks 119, failures 0`。M3 改动后需重跑该 119 项回归。
 - 2026-12-22 A 组长复核：26 项样例与边界检查通过（范围以 A 本地测试源码为准）。
@@ -97,6 +105,12 @@ void calcExamStats(const StudentList& students, const ExamList& exams,
                    const std::string& examId, ExamStats& out);
 int calcSubjectStats(const StudentList& students, const ExamList& exams,
                      const std::string& examId, SubjectRate out[], int maxOut);
+int calcStudentSubjectRates(const StudentList& students, const ExamList& exams,
+                            const std::string& studentId, const std::string& examId,
+                            SubjectRate out[], int maxOut);
+int calcClassSubjectRates(const StudentList& students, const ExamList& exams,
+                          const std::string& className, const std::string& examId,
+                          SubjectRate out[], int maxOut);
 int calcStudentTrend(const StudentList& students, const ExamList& exams,
                      const std::string& studentId, int subject, TrendPoint out[], int maxOut);
 int calcClassTrend(const StudentList& students, const ExamList& exams,
@@ -113,6 +127,9 @@ bool exportTrendHtml(const std::string& filePath, const std::string& title,
                      const TrendPoint points[], int count);
 bool exportRadarHtml(const std::string& filePath, const std::string& title,
                      const std::string& studentName, const SubjectRate rates[], int count);
+bool exportRadarHtml(const std::string& filePath, const std::string& title,
+                     const std::string& studentName, const SubjectRate studentRates[],
+                     const std::string& className, const SubjectRate classRates[], int count);
 }
 ```
 
@@ -121,13 +138,16 @@ bool exportRadarHtml(const std::string& filePath, const std::string& title,
 | 接口 | 返回数量 / 状态 | 人群与字段 | 边界 |
 |---|---|---|---|
 | `calcExamStats` | void，填充 `out` | 总分六项与分布用"成绩完整"人群；`subjects[9]` 用各科有效成绩人群，含 `maxScore`/`minScore`/`distribution[5]` | 考试不存在全清零且 `examId` 回填；无完整学生总分全 0 但 `subjects[9]` 照常填 |
-| `calcSubjectStats` | `min(maxOut, 9)`；空指针/非正容量/考试不存在返回 0 | 各科 `validCount`、`averageScore`、`fullScore`、`rate`、`passRate`、`maxScore`、`minScore`、`distribution[5]`；比例 0~1 | 计入但无成绩保留满分、`validCount=0`、新字段 0；不考科目满分 0、人数 0、新字段 0，仍按九科占位 |
+| `calcSubjectStats` | `min(maxOut, 9)`；空指针/非正容量/考试不存在返回 0 | 全体各科 `validCount`、`averageScore`、`fullScore`、`rate`、`passRate`、`maxScore`、`minScore`、`distribution[5]`；比例 0~1 | 计入但无成绩保留满分、`validCount=0`、新字段 0；不考科目满分 0、人数 0、新字段 0，仍按九科占位 |
+| `calcStudentSubjectRates` | `min(maxOut, 9)`；学生/考试不存在、空数组、非正容量返回 0 | 个人有效单科 `validCount=1`、`averageScore=maxScore=minScore=本人得分`、对应五档人数 1 | 缺考/不考仍输出科目元信息与满分，`validCount=0`、新字段与分布 0 |
+| `calcClassSubjectRates` | `min(maxOut, 9)`；班级/考试不存在、空班名、空数组、非正容量返回 0 | 仅统计该班有效成绩，其余字段与全体同义 | 计入但无成绩保留满分、人数 0、新字段 0；不考科目满分 0、人数 0，仍按九科占位 |
 | `calcStudentTrend` | 返回考试数（≤`maxOut`）；无效学生/非法科目/空输出/非正容量返回 0 | 按日期升序、同日编号字典序；`examId`/实际得分/当场满分得分率/`rank` | `rank=-1` 无数据；单科有效点 `rank=0`；个人总分有效点 `rank`>0，同分并列跳号 |
 | `calcClassTrend` | 同上；班级不存在/非法科目/空输出/非正容量返回 0 | 总分按该班完整人群，单科按该班该科有效成绩 | 有效点 `rank=0`；无有效人群 `rank=-1` |
 | `findWeakSubjects` | 薄弱科数（≤`maxOut`）；非法阈值/考试不存在/空输出/非正容量返回 0 | 按九科顺序返回 `rate < threshold` 的 `SubjectRate`；强项由 `rate >= 0.9` 判定 | `threshold` 仅接受 `[0,1]` |
 | `rankProgress` | void，控制台输出 | 两场均可排名的完整学生；进步值=前场名次−后场名次 | 同一场/不存在/无可比学生输出提示 |
 | `exportTrendHtml` | bool：成功 `true` | 横轴为已排序考试，`rank<0` 空心断线 | 空/全无数据/非法数值/写入失败返回 `false` |
-| `exportRadarHtml` | bool：成功 `true` | 九轴按 `SUBJECT_NAMES`，`validCount==0` 标"无数据"，有效零分标 `0.0%` | 空/全无数据/非法 `subject`/写入失败返回 `false` |
+| `exportRadarHtml`（单组） | bool：成功 `true` | 九轴按 `SUBJECT_NAMES`，`validCount==0` 标"无数据"，有效零分标 `0.0%` | 空/全无数据/非法 `subject`/写入失败返回 `false` |
+| `exportRadarHtml`（双组重载） | bool：成功 `true` | 固定九轴双系列（个人蓝实线、班级橙虚线）与图例，按 `subject` 下标归一化；某系列无数据画空心点并标"无数据" | 空指针/非正数量/两组全无数据/非法或重复 `subject`/写入失败返回 `false` |
 
 ### 6.3 调用示例（C 菜单）
 
@@ -151,19 +171,35 @@ TrendPoint points[SUBJECT_COUNT];
 int pn = stats::calcStudentTrend(students, exams, studentId, ALL_SUBJECTS, points, SUBJECT_COUNT);
 if (pn > 0 && chart::exportTrendHtml(path, title, points, pn)) { /* 提示完整路径 */ }
 
-// 强弱科（阈值 0.6 / 0.9 强项）
+// 个人九科结果、个人强弱项（阈值 0.6 / 0.9 强项）
+SubjectRate studentRates[SUBJECT_COUNT];
+int sn = stats::calcStudentSubjectRates(
+    students, exams, studentId, examId, studentRates, SUBJECT_COUNT);
+for (int i = 0; i < sn; ++i) {
+    if (studentRates[i].validCount == 0) { /* 显示“无数据” */ }
+    else if (studentRates[i].rate < 0.6) { /* 弱项 */ }
+    else if (studentRates[i].rate >= 0.9) { /* 强项 */ }
+}
+
+// 所属班级九科结果 + 个人对班级双组雷达（同一场考试）
+SubjectRate classRates[SUBJECT_COUNT];
+int cn = stats::calcClassSubjectRates(
+    students, exams, className, examId, classRates, SUBJECT_COUNT);
+if (sn > 0 && cn > 0) {
+    bool ok = chart::exportRadarHtml(radarPath, title, studentName,
+                                     studentRates, className, classRates, 9);
+    /* 按 ok 提示成功与实际路径 */
+}
+
+// 全体薄弱科与进退步榜
 SubjectRate weak[SUBJECT_COUNT];
 int wn = stats::findWeakSubjects(students, exams, examId, 0.6, weak, SUBJECT_COUNT);
-
-// 进退步榜
 stats::rankProgress(students, exams, firstExamId, secondExamId);
 ```
 
-- 个人/班级九科结果、双组雷达所需 `calcStudentSubjectRates`、`calcClassSubjectRates` 与双组 `exportRadarHtml` 重载，待 A 同步《M3 分工与最终交付计划》第 3 节签名后再给 C 更新示例。
-
 ## 7. 遗留事项与本人提交
 
-- 待 A 同步《M3分工与最终交付计划.md》第 3 节精确签名，补齐个人/班级九科结果与双组雷达重载，并扩充 `tests/d-m3.cpp`（保留 130 项基础覆盖）。
-- 待 A 在 GCC 16.2.0 环境运行 `tools/test-d-m2.ps1`（119 项回归）与 `tools/test-d-m3.ps1`（130 项），记录实际输出与编译器版本；D 在浏览器检查代表性趋势图与雷达图的文字、坐标、图例、零分/缺考与离线效果。
+- 个人/班级九科结果与双组雷达重载已按 `docs/M3-公共接口与口径.md` 补齐，待 C 在正式菜单接入并做全流程联调。
+- 待 A 在 GCC 16.2.0 环境运行 `tools/test-d-m2.ps1`（119 项回归）与 `tools/test-d-m3.ps1`（187 项），记录实际输出与编译器版本；D 在浏览器检查代表性趋势图、单组与双组雷达的文字、坐标、图例、零分/缺考与离线效果。
 - 全项目正式构建命令需把 `src/chart.cpp` 一并加入（M2 阶段 C 文档中的七文件命令尚未包含该文件），否则图表接口会出现 `undefined reference`。
 - 本次改动需由吴宇萱本人复核并用自己的 Git 账号提交，提交后把 commit hash 填入此处并同步给 A/C。

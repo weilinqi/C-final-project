@@ -157,6 +157,7 @@ E02 完整 3 人：752 / 510 / 850，平均 704；物理化学不考。E03 完�
 
 - `calcStudentTrend`、`calcClassTrend`、`findWeakSubjects`、`rankProgress` 属 M3，当前为可链接占位（返回 0 / 无输出），C 暂不应对其展示结果；图表 `chart::exportTrendHtml`、`exportRadarHtml` 同为 M3。
 - 单科最高/最低/五档见 `D-M2-单科字段调整建议.md`，方案 A 确认前不可用。
+- **2026-12-28 状态更新：** 上述 M3 占位与单科字段方案 A 均已按 `docs/M3-公共接口与口径.md` 生效，实际实现、接口与测试见 `D-M3-统计与图表验证记录.md`；本节保留为 M2 阶段历史状态，不代表当前实现。
 
 ## 7. 待确认项与 A 的实际反馈
 

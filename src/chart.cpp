@@ -309,3 +309,171 @@ bool chart::exportRadarHtml(const std::string& filePath,
             "不是 0 分。</p>\n</body>\n</html>\n";
     return writeFileSafely(filePath, html.str());
 }
+
+bool chart::exportRadarHtml(const std::string& filePath,
+                            const std::string& title,
+                            const std::string& studentName,
+                            const SubjectRate studentRates[],
+                            const std::string& className,
+                            const SubjectRate classRates[],
+                            int count) {
+    if (studentRates == nullptr || classRates == nullptr || count <= 0) return false;
+    const int axes = count < SUBJECT_COUNT ? count : SUBJECT_COUNT;
+
+    // 两组数据按公共科目下标归一化到固定九轴，避免顺序或长度差异造成系列错位。
+    SubjectRate studentByAxis[SUBJECT_COUNT];
+    SubjectRate classByAxis[SUBJECT_COUNT];
+    bool seenStudent[SUBJECT_COUNT] = {false};
+    bool seenClass[SUBJECT_COUNT] = {false};
+    for (int i = 0; i < SUBJECT_COUNT; ++i) {
+        studentByAxis[i] = SubjectRate{};
+        classByAxis[i] = SubjectRate{};
+        studentByAxis[i].subject = static_cast<SubjectIndex>(i);
+        classByAxis[i].subject = static_cast<SubjectIndex>(i);
+    }
+
+    auto finiteFields = [](const SubjectRate& r) {
+        return std::isfinite(r.fullScore) && std::isfinite(r.averageScore) &&
+               std::isfinite(r.rate) && std::isfinite(r.maxScore) &&
+               std::isfinite(r.minScore);
+    };
+
+    for (int i = 0; i < axes; ++i) {
+        const int si = static_cast<int>(studentRates[i].subject);
+        const int ci = static_cast<int>(classRates[i].subject);
+        if (si < 0 || si >= SUBJECT_COUNT || ci < 0 || ci >= SUBJECT_COUNT) return false;
+        if (seenStudent[si] || seenClass[ci]) return false;
+        if (!finiteFields(studentRates[i]) || !finiteFields(classRates[i])) return false;
+        seenStudent[si] = true;
+        seenClass[ci] = true;
+        studentByAxis[si] = studentRates[i];
+        classByAxis[ci] = classRates[i];
+    }
+
+    int studentValid = 0;
+    int classValid = 0;
+    for (int i = 0; i < SUBJECT_COUNT; ++i) {
+        if (studentByAxis[i].validCount > 0) ++studentValid;
+        if (classByAxis[i].validCount > 0) ++classValid;
+    }
+    if (studentValid == 0 && classValid == 0) return false;
+
+    const double cx = 400.0, cy = 330.0, radius = 195.0;
+    const double step = 360.0 / SUBJECT_COUNT;
+    const double pi = 3.14159265358979323846;
+    auto pointAt = [&](double r, int i, double& x, double& y) {
+        const double theta = (-90.0 + i * step) * pi / 180.0;
+        x = cx + r * std::cos(theta);
+        y = cy + r * std::sin(theta);
+    };
+
+    std::ostringstream svg;
+    svg << "<svg viewBox=\"0 0 800 660\" xmlns=\"http://www.w3.org/2000/svg\" "
+           "font-family=\"Microsoft YaHei, SimHei, sans-serif\">\n";
+    svg << "<rect x=\"0\" y=\"0\" width=\"800\" height=\"660\" fill=\"#ffffff\"/>\n";
+    svg << "<text x=\"400\" y=\"32\" text-anchor=\"middle\" font-size=\"20\" "
+           "fill=\"#1f2937\">" << escapeHtml(title) << "</text>\n";
+    svg << "<text x=\"400\" y=\"56\" text-anchor=\"middle\" font-size=\"13\" "
+           "fill=\"#4b5563\">个人：" << escapeHtml(studentName)
+        << "　所属班级：" << escapeHtml(className) << "</text>\n";
+
+    // 图例：蓝色实线为个人，橙色虚线为班级。
+    svg << "<line x1=\"205\" y1=\"80\" x2=\"240\" y2=\"80\" stroke=\"#2b7fff\" stroke-width=\"3\"/>\n"
+        << "<circle cx=\"222\" cy=\"80\" r=\"4\" fill=\"#2b7fff\"/>\n"
+        << "<text x=\"248\" y=\"84\" font-size=\"13\" fill=\"#1f2937\">个人："
+        << escapeHtml(studentName) << "</text>\n"
+        << "<line x1=\"445\" y1=\"80\" x2=\"480\" y2=\"80\" stroke=\"#f59e0b\" "
+           "stroke-width=\"3\" stroke-dasharray=\"6,3\"/>\n"
+        << "<circle cx=\"462\" cy=\"80\" r=\"4\" fill=\"#f59e0b\"/>\n"
+        << "<text x=\"488\" y=\"84\" font-size=\"13\" fill=\"#1f2937\">班级："
+        << escapeHtml(className) << "</text>\n";
+
+    // 五层正多边形网格、轴线与九科名称（来自公共科目顺序）。
+    for (int level = 1; level <= 5; ++level) {
+        const double r = radius * level / 5.0;
+        svg << "<polygon fill=\"none\" stroke=\"#d0d7e5\" stroke-width=\"1\" points=\"";
+        for (int i = 0; i < SUBJECT_COUNT; ++i) {
+            double x = 0.0, y = 0.0;
+            pointAt(r, i, x, y);
+            if (i > 0) svg << " ";
+            svg << fmt1(x) << "," << fmt1(y);
+        }
+        svg << "\"/>\n";
+    }
+    for (int i = 0; i < SUBJECT_COUNT; ++i) {
+        double x = 0.0, y = 0.0, lx = 0.0, ly = 0.0;
+        pointAt(radius, i, x, y);
+        pointAt(radius + 30.0, i, lx, ly);
+        svg << "<line x1=\"" << fmt1(cx) << "\" y1=\"" << fmt1(cy) << "\" x2=\""
+            << fmt1(x) << "\" y2=\"" << fmt1(y)
+            << "\" stroke=\"#d0d7e5\" stroke-width=\"1\"/>\n";
+        const bool bothEmpty = (studentByAxis[i].validCount == 0 &&
+                                classByAxis[i].validCount == 0);
+        svg << "<text x=\"" << fmt1(lx) << "\" y=\"" << fmt1(ly + 4)
+            << "\" text-anchor=\"middle\" font-size=\"12\" fill=\"#374151\">"
+            << escapeHtml(SUBJECT_NAMES[i]);
+        if (bothEmpty) svg << "（无数据）";
+        svg << "</text>\n";
+    }
+
+    // 双系列绘制：个人在上、班级在下分别标百分比或“无数据”，避免文字重叠。
+    auto drawSeries = [&](const SubjectRate rates[], const std::string& color,
+                          const std::string& fill, bool isStudent) {
+        std::ostringstream out;
+        out << "<polygon fill=\"" << fill << "\" stroke=\"" << color
+            << "\" stroke-width=\"2.5\" points=\"";
+        for (int i = 0; i < SUBJECT_COUNT; ++i) {
+            const double ratio = (rates[i].validCount > 0)
+                                     ? clampValue(rates[i].rate, 0.0, 1.0)
+                                     : 0.0;
+            double x = 0.0, y = 0.0;
+            pointAt(radius * ratio, i, x, y);
+            if (i > 0) out << " ";
+            out << fmt1(x) << "," << fmt1(y);
+        }
+        out << "\"/>\n";
+        for (int i = 0; i < SUBJECT_COUNT; ++i) {
+            const bool noData = (rates[i].validCount == 0);
+            const double ratio = noData ? 0.0 : clampValue(rates[i].rate, 0.0, 1.0);
+            double x = 0.0, y = 0.0;
+            pointAt(radius * ratio, i, x, y);
+            if (noData) {
+                out << "<circle cx=\"" << fmt1(x) << "\" cy=\"" << fmt1(y)
+                    << "\" r=\"4\" fill=\"#ffffff\" stroke=\"" << color
+                    << "\" stroke-width=\"2\"/>\n";
+                const double ty = isStudent ? (y - 10.0) : (y + 18.0);
+                out << "<text x=\"" << fmt1(x + 8.0) << "\" y=\"" << fmt1(ty)
+                    << "\" font-size=\"10\" fill=\"#b45309\">无数据</text>\n";
+            } else {
+                out << "<circle cx=\"" << fmt1(x) << "\" cy=\"" << fmt1(y)
+                    << "\" r=\"4\" fill=\"" << color << "\"/>\n";
+                const double ty = isStudent ? (y - 8.0) : (y + 16.0);
+                out << "<text x=\"" << fmt1(x + 8.0) << "\" y=\"" << fmt1(ty)
+                    << "\" font-size=\"10\" fill=\"" << color << "\">"
+                    << fmt1(ratio * 100.0) << "%</text>\n";
+            }
+        }
+        return out.str();
+    };
+
+    svg << drawSeries(classByAxis, "#f59e0b", "rgba(245,158,11,0.18)", false);
+    svg << drawSeries(studentByAxis, "#2b7fff", "rgba(43,127,255,0.20)", true);
+    svg << "<text x=\"400\" y=\"630\" text-anchor=\"middle\" font-size=\"11\" "
+           "fill=\"#6b7280\">九科按公共科目顺序绘制，半径为得分率 0～1；实心点为有效成绩，"
+           "空心并标注“无数据”表示该场缺考或不考，不是 0 分。</text>\n";
+    svg << "<text x=\"400\" y=\"648\" text-anchor=\"middle\" font-size=\"10\" "
+           "fill=\"#6b7280\">个人有效科目 " << studentValid << " 科，班级有效科目 "
+        << classValid << " 科；百分比按各系列有效成绩计算。</text>\n";
+    svg << "</svg>\n";
+
+    std::ostringstream html;
+    html << "<!DOCTYPE html>\n<html lang=\"zh-CN\">\n<head>\n<meta charset=\"UTF-8\">\n"
+         << "<title>" << escapeHtml(title) << "</title>\n</head>\n<body>\n"
+         << "<h2>" << escapeHtml(title) << "</h2>\n"
+         << "<p>个人：" << escapeHtml(studentName)
+         << "；所属班级：" << escapeHtml(className) << "</p>\n"
+         << svg.str()
+         << "<p>说明：本图由学生成绩管理系统导出，按同一场考试比较个人与所属班级的九科得分率。"
+            "空心并标注“无数据”的科目表示该场缺考或不考，不是 0 分。</p>\n</body>\n</html>\n";
+    return writeFileSafely(filePath, html.str());
+}

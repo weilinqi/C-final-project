@@ -508,6 +508,193 @@ void verifyCharts(const std::string& outDir, const ExamList& exams,
           "有效零分显示为 0.0% 而非无数据");
 }
 
+// 12. 个人与班级九科结果、双组雷达重载（docs/M3-公共接口与口径.md 第 3、5 节）
+void verifyStudentClassAndDualRadar(const ExamList& exams,
+                                    const StudentList& students,
+                                    const std::string& outDir) {
+    SubjectRate indiv[SUBJECT_COUNT];
+    SubjectRate clazz[SUBJECT_COUNT];
+    SubjectRate all[SUBJECT_COUNT];
+
+    check(stats::calcStudentSubjectRates(students, exams, "20230101", "E01", indiv,
+                                         SUBJECT_COUNT) == 9,
+          "个人 E01 返回 9 科");
+    check(stats::calcClassSubjectRates(students, exams, "计科2301", "E01", clazz,
+                                       SUBJECT_COUNT) == 9,
+          "班级 E01 返回 9 科");
+    check(stats::calcSubjectStats(students, exams, "E01", all, SUBJECT_COUNT) == 9,
+          "全体 E01 返回 9 科");
+    check(all[SUB_CHINESE].validCount == 5 && clazz[SUB_CHINESE].validCount == 3 &&
+          indiv[SUB_CHINESE].validCount == 1,
+          "全体 5 / 班级 3 / 个人 1 语文有效人数严格隔离");
+
+    // 个人 20230101：每科 validCount=1，平均=最高=最低=本人分，五档恰有 1 人
+    for (int i = 0; i < SUBJECT_COUNT; ++i) {
+        check(indiv[i].subject == static_cast<SubjectIndex>(i) &&
+              indiv[i].validCount == 1 &&
+              near(indiv[i].averageScore, indiv[i].maxScore) &&
+              near(indiv[i].averageScore, indiv[i].minScore) &&
+              near(indiv[i].rate, indiv[i].averageScore / indiv[i].fullScore) &&
+              near(indiv[i].passRate, 1.0) &&
+              indiv[i].distribution[0] + indiv[i].distribution[1] +
+                  indiv[i].distribution[2] + indiv[i].distribution[3] +
+                  indiv[i].distribution[4] == 1,
+              "个人 20230101 第 " + std::to_string(i) + " 科单人与五档一致");
+    }
+    checkNear(indiv[SUB_CHINESE].averageScore, 118.0, "个人语文 118");
+    checkNear(indiv[SUB_CHINESE].rate, 118.0 / 150.0, "个人语文得分率 118/150");
+    checkDist(indiv[SUB_CHINESE].distribution, 0, 0, 1, 0, 0, "个人语文 78.67% 落第三档");
+    checkDist(indiv[SUB_MATH].distribution, 0, 0, 0, 1, 0, "个人数学 88% 落第四档");
+    checkDist(indiv[SUB_POLITICS].distribution, 0, 0, 0, 0, 1, "个人政治 90% 落第五档");
+
+    // 个人 20230104：数学缺考，仍输出科目元信息与满分，人数为 0
+    SubjectRate partial[SUBJECT_COUNT];
+    check(stats::calcStudentSubjectRates(students, exams, "20230104", "E01", partial,
+                                         SUBJECT_COUNT) == 9,
+          "个人 20230104 返回 9 科");
+    check(partial[SUB_MATH].validCount == 0 && near(partial[SUB_MATH].fullScore, 150.0) &&
+          near(partial[SUB_MATH].maxScore, 0.0) &&
+          near(partial[SUB_MATH].minScore, 0.0) &&
+          partial[SUB_MATH].distribution[0] == 0 &&
+          partial[SUB_MATH].distribution[4] == 0,
+          "个人缺考数学保留满分且新字段为 0");
+    check(partial[SUB_CHINESE].validCount == 1 &&
+          near(partial[SUB_CHINESE].maxScore, 100.0) &&
+          near(partial[SUB_CHINESE].minScore, 100.0) &&
+          partial[SUB_CHINESE].distribution[0] == 0 &&
+          partial[SUB_CHINESE].distribution[1] == 1 &&
+          partial[SUB_CHINESE].distribution[2] == 0 &&
+          partial[SUB_CHINESE].distribution[3] == 0 &&
+          partial[SUB_CHINESE].distribution[4] == 0,
+          "个人语文 100/150 落第二档且最高最低为 100");
+
+    // 个人 20230105 全缺考：九科人数与新数值均清零，计入满分保留
+    check(stats::calcStudentSubjectRates(students, exams, "20230105", "E01", partial,
+                                         SUBJECT_COUNT) == 9,
+          "全缺考个人仍返回 9 科");
+    for (int i = 0; i < SUBJECT_COUNT; ++i) {
+        check(partial[i].validCount == 0 &&
+              near(partial[i].fullScore, indiv[i].fullScore) &&
+              near(partial[i].maxScore, 0.0) &&
+              near(partial[i].minScore, 0.0) &&
+              partial[i].distribution[0] == 0 &&
+              partial[i].distribution[4] == 0,
+              "全缺考个人第 " + std::to_string(i) + " 科清零且保留满分");
+    }
+
+    // 班级计科2301：语文 118/0/150，数学 132/0/150
+    checkNear(clazz[SUB_CHINESE].averageScore, 268.0 / 3.0, "计科2301 语文平均 268/3");
+    checkNear(clazz[SUB_CHINESE].rate, 268.0 / 450.0, "计科2301 语文得分率");
+    checkNear(clazz[SUB_CHINESE].passRate, 2.0 / 3.0, "计科2301 语文及格率 2/3");
+    checkNear(clazz[SUB_CHINESE].maxScore, 150.0, "计科2301 语文最高 150");
+    checkNear(clazz[SUB_CHINESE].minScore, 0.0, "计科2301 语文最低 0（有效零分）");
+    checkDist(clazz[SUB_CHINESE].distribution, 1, 0, 1, 0, 1, "计科2301 语文五档 1/0/1/0/1");
+    checkNear(clazz[SUB_MATH].averageScore, 94.0, "计科2301 数学平均 94");
+    checkDist(clazz[SUB_MATH].distribution, 1, 0, 0, 1, 1, "计科2301 数学五档 1/0/0/1/1");
+
+    // 班级计科2302：语文 100/118，数学仅林八 132（赵六缺考、陈七全缺考）
+    SubjectRate class2[SUBJECT_COUNT];
+    check(stats::calcClassSubjectRates(students, exams, "计科2302", "E01", class2,
+                                       SUBJECT_COUNT) == 9,
+          "计科2302 返回 9 科");
+    check(class2[SUB_CHINESE].validCount == 2 &&
+          near(class2[SUB_CHINESE].averageScore, 109.0) &&
+          near(class2[SUB_CHINESE].maxScore, 118.0) &&
+          near(class2[SUB_CHINESE].minScore, 100.0) &&
+          near(class2[SUB_CHINESE].passRate, 1.0),
+          "计科2302 语文 2 人 109 分全员及格");
+    checkDist(class2[SUB_CHINESE].distribution, 0, 1, 1, 0, 0, "计科2302 语文五档 0/1/1/0/0");
+    check(class2[SUB_MATH].validCount == 1 && near(class2[SUB_MATH].averageScore, 132.0) &&
+          near(class2[SUB_MATH].maxScore, 132.0) &&
+          near(class2[SUB_MATH].minScore, 132.0),
+          "计科2302 数学仅林八 132 有效");
+    checkDist(class2[SUB_MATH].distribution, 0, 0, 0, 1, 0, "计科2302 数学五档 0/0/0/1/0");
+
+    // 参数边界与容量
+    check(!stats::calcStudentSubjectRates(students, exams, "不存在", "E01", indiv, 9) &&
+          !stats::calcStudentSubjectRates(students, exams, "20230101", "不存在", indiv, 9) &&
+          !stats::calcStudentSubjectRates(students, exams, "20230101", "E01", nullptr, 9) &&
+          !stats::calcStudentSubjectRates(students, exams, "20230101", "E01", indiv, 0),
+          "个人结果无效对象/考试/空数组/非正容量返回 0");
+    check(!stats::calcClassSubjectRates(students, exams, "不存在班", "E01", clazz, 9) &&
+          !stats::calcClassSubjectRates(students, exams, "", "E01", clazz, 9) &&
+          !stats::calcClassSubjectRates(students, exams, "计科2301", "不存在", clazz, 9) &&
+          !stats::calcClassSubjectRates(students, exams, "计科2301", "E01", nullptr, 9) &&
+          !stats::calcClassSubjectRates(students, exams, "计科2301", "E01", clazz, -1),
+          "班级结果无效班级/考试/空数组/非正容量返回 0");
+    SubjectRate capped[4];
+    check(stats::calcStudentSubjectRates(students, exams, "20230101", "E01", capped, 4) == 4 &&
+          capped[0].subject == SUB_CHINESE && capped[3].subject == SUB_PHYSICS,
+          "个人结果容量 4 返回 4 且科目下标连续");
+    check(stats::calcClassSubjectRates(students, exams, "计科2301", "E01", capped, 4) == 4 &&
+          capped[0].subject == SUB_CHINESE && capped[3].subject == SUB_PHYSICS,
+          "班级结果容量 4 返回 4 且科目下标连续");
+
+    // 双组雷达：非法参数与成功导出
+    const std::string dualPath = outDir + "/dual-radar.html";
+    SubjectRate allEmpty[SUBJECT_COUNT];
+    for (int i = 0; i < SUBJECT_COUNT; ++i) {
+        allEmpty[i] = indiv[i];
+        allEmpty[i].validCount = 0;
+    }
+    SubjectRate badIndex[SUBJECT_COUNT];
+    for (int i = 0; i < SUBJECT_COUNT; ++i) badIndex[i] = indiv[i];
+    badIndex[2].subject = static_cast<SubjectIndex>(99);
+    SubjectRate dupIndex[SUBJECT_COUNT];
+    for (int i = 0; i < SUBJECT_COUNT; ++i) dupIndex[i] = indiv[i];
+    dupIndex[2].subject = SUB_CHINESE;
+
+    check(!chart::exportRadarHtml(dualPath, "双组空指针", "张三", nullptr, "计科2301",
+                                  clazz, 9) &&
+          !chart::exportRadarHtml(dualPath, "双组空指针", "张三", indiv, "计科2301",
+                                  nullptr, 9) &&
+          !chart::exportRadarHtml(dualPath, "双组空数组", "张三", indiv, "计科2301",
+                                  clazz, 0) &&
+          !chart::exportRadarHtml(dualPath, "双组全无数据", "张三", allEmpty, "计科2301",
+                                  allEmpty, 9) &&
+          !chart::exportRadarHtml(dualPath, "双组非法科目", "张三", badIndex, "计科2301",
+                                  clazz, 9) &&
+          !chart::exportRadarHtml(dualPath, "双组重复科目", "张三", dupIndex, "计科2301",
+                                  clazz, 9),
+          "双组雷达空/全无数据/非法与重复科目均返回 false");
+    check(!chart::exportRadarHtml(outDir + "/不存在目录/dual.html", "失败路径", "张三",
+                                  indiv, "计科2301", clazz, 9),
+          "双组雷达不可写路径返回 false");
+
+    check(chart::exportRadarHtml(dualPath, "双组 <对比>", "张&三 \"A\" 'B'", indiv,
+                                 "计科<2301> &一班", clazz, 9),
+          "双组雷达成功导出（含特殊字符）");
+    const std::string dual = readFile(dualPath);
+    check(dual.find("张&amp;三 &quot;A&quot; &#39;B&#39;") != std::string::npos &&
+          dual.find("计科&lt;2301&gt; &amp;一班") != std::string::npos &&
+          dual.find("双组 &lt;对比&gt;") != std::string::npos,
+          "双组雷达标题/姓名/班级完整转义");
+    check(dual.find("个人：") != std::string::npos &&
+          dual.find("班级：") != std::string::npos &&
+          dual.find("<polygon") != std::string::npos &&
+          dual.find("语文") != std::string::npos &&
+          dual.find("生物") != std::string::npos,
+          "双组雷达含两系列图例、双多边形与九科标签");
+    SubjectRate zeroIndiv[SUBJECT_COUNT];
+    check(stats::calcStudentSubjectRates(students, exams, "20230102", "E01", zeroIndiv,
+                                         SUBJECT_COUNT) == 9,
+          "全零分个人 E01 返回 9 科");
+    const std::string zeroPath = outDir + "/dual-zero.html";
+    check(chart::exportRadarHtml(zeroPath, "双组有效零分", "李四", zeroIndiv, "计科2301",
+                                 clazz, 9) &&
+          readFile(zeroPath).find("0.0%") != std::string::npos &&
+          readFile(zeroPath).find("（无数据）") == std::string::npos,
+          "双组雷达有效零分显示 0.0% 而非无数据");
+    check(chart::exportRadarHtml(dualPath, "双组覆盖已有文件", "张三", partial, "计科2302",
+                                 class2, 9) &&
+          readFile(dualPath).find("双组覆盖已有文件") != std::string::npos,
+          "双组雷达可安全覆盖已有有效文件");
+    const std::string dualSparse = readFile(dualPath);
+    check(dualSparse.find("（无数据）") == std::string::npos &&
+          dualSparse.find("stroke=\"#2b7fff\" stroke-width=\"2\"") != std::string::npos,
+          "双组雷达仅对无有效成绩系列画空心点，九轴不误标");
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -524,6 +711,7 @@ int main(int argc, char** argv) {
     verifyWeakSubjects(exams, students);
     verifyRankProgress(exams, students);
     verifyCharts(outDir, exams, students);
+    verifyStudentClassAndDualRadar(exams, students, outDir);
 
     std::cout << "D M3 checks " << checks << ", failures " << failures << "\n";
     return failures == 0 ? 0 : 1;

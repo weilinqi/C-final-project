@@ -10,7 +10,8 @@
 | 序号 | 修订点 | 处理方式 |
 |---|---|---|
 | 1 | 空数据契约自相矛盾（既写"返回 false"又写"生成提示页返回 true"） | 统一为唯一契约：`count<=0` 或空数组 → 返回 `false`，不生成文件；空数据提示交给 C 的菜单 |
-| 5 | M3 实现生效（2026-12-25） | 按本规格实现 `src/chart.cpp` 两个接口；补充全无有效数据返回 `false`、非法科目下标返回 `false`、临时文件+备份的安全写出；考试多时标签抽稀与上下交错；双组雷达重载待 A 同步总计划签名 |
+| 5 | M3 实现生效（2026-12-25） | 按本规格实现 `src/chart.cpp` 两个接口；补充全无有效数据返回 `false`、非法科目下标返回 `false`、临时文件+备份的安全写出；考试多时标签抽稀与上下交错 |
+| 6 | 双组雷达补齐（2026-12-28） | 按 `docs/M3-公共接口与口径.md` 第 5 节补齐个人与所属班级双组 `exportRadarHtml` 重载，固定九科双系列与图例、按科目下标归一化、完整转义与失败保护 |
 | 2 | 趋势图缺考点与有效零分无法区分 | 接入统计文档的 `rank=-1` 哨兵：空心点 + 标注"缺考/无数据" + 折线断开 |
 | 3 | 雷达图缺考科目显示 0 易被当成有效零分 | 补图例与标签：无有效成绩的科目单独标注"`无数据`"，与有效零分区分 |
 | 4 | 九科名称内置数组可能与 A 的 `SUBJECT_NAMES` 不一致 | 改为直接复用 `SUBJECT_NAMES`（经 `chart.h→service_stat.h→list.h→model.h` 传递包含可见），不内置数组 |
@@ -135,6 +136,25 @@
 </html>
 ```
 
+## 4A. 双组雷达图：`chart::exportRadarHtml`（个人 vs 所属班级）
+
+依据 `docs/M3-公共接口与口径.md` 第 5 节，2026-12-28 已同步声明与实现：
+
+```cpp
+bool exportRadarHtml(const std::string& filePath,
+                     const std::string& title,
+                     const std::string& studentName,
+                     const SubjectRate studentRates[],
+                     const std::string& className,
+                     const SubjectRate classRates[], int count);
+```
+
+- **固定九轴：** 始终按 `SUBJECT_NAMES` 画九科，两组输入按各自元素的 `subject` 下标归一化到对应轴；某元素 `subject` 越界或同组重复、传入非有限数值均返回 `false`。`count > 9` 只取前 9 项，`count <= 0` 或任一数组为空返回 `false`。
+- **双系列与图例：** 个人为蓝色实线 `#2b7fff`、填充 `rgba(43,127,255,0.20)`；班级为橙色虚线 `#f59e0b`、填充 `rgba(245,158,11,0.18)`。图例分别显示 `个人：{studentName}` 与 `班级：{className}`，画布 `viewBox="0 0 800 660"`，圆心 `(400, 330)`、半径 `195`。
+- **无数据与零分：** `validCount == 0` 的系列在该轴画空心圆并标"无数据"；仅当两组在同一轴都无数据时，科目标签加注"（无数据）"；有效零分照常按半径 0 画实心点并标 `0.0%`。个人与班级的百分比标注分别位于点的上方与下方，避免重叠。
+- **失败契约：** 两组都无有效科目、非法数值、空指针、非正数量或文件写入失败返回 `false`，不生成或覆盖已有文件；成功时先写 `.tmp`，再以 `.bak` 备份替换目标，确认关闭与替换成功后返回 `true`。
+- **文本转义：** `title`、`studentName`、`className` 与九科名称均经 `escapeHtml` 转义 `& < > " '`，输出 UTF-8 离线 HTML/SVG。
+
 ## 5. 数值与文本处理
 
 - 所有 `double` 输出保留 1 位小数；`rate` 输出为百分比并保留 1 位小数。
@@ -147,7 +167,9 @@
 ## 6. 调用约定（与 C 的协作）
 
 - C 在菜单中调用 `stats::calcStudentTrend/calcClassTrend` 得到 `TrendPoint` 数组；若返回点数为 0，C 直接打印"暂无可显示的统计数据"，不调用 chart；否则调用 `exportTrendHtml` 导出折线图。
-- C 在菜单中调用 `stats::calcSubjectStats` 得到 `SubjectRate` 数组；若返回科目数为 0，C 打印提示；否则调用 `exportRadarHtml` 导出雷达图。
+- C 在菜单中调用 `stats::calcSubjectStats` 得到 `SubjectRate` 数组；若返回科目数为 0，C 打印提示；否则调用单组 `exportRadarHtml(filePath, title, studentName, rates, count)` 导出雷达图。
+- 个人与班级对比时，C 用同一考试分别调用 `stats::calcStudentSubjectRates` 与 `stats::calcClassSubjectRates` 得到两组 `SubjectRate[9]`，两者均返回 9 后调用双组重载：
+  `chart::exportRadarHtml(filePath, title, studentName, studentRates, className, classRates, 9)`；按返回 `bool` 提示成功与实际路径。
 - D 的图表函数不负责弹出菜单、不负责控制台提示、不负责决定文件路径；C 负责把导出成功/失败提示写到菜单里，D 只返回 `bool`。
 
 ## 7. 待全组确认的问题（建议 / 理由 / 状态）
@@ -166,4 +188,4 @@
 ### M3 实现状态（2026-12-25）
 
 - `src/chart.cpp` 已按本文实现 `exportTrendHtml` 与单组 `exportRadarHtml`；测试源码 `tests/d-m3.cpp` 与脚本 `tools/test-d-m3.ps1` 覆盖空数组、全无数据、单点/全零、断线、稀疏缺科、特殊文本、不可写路径与已有文件覆盖。
-- 个人与所属班级双组 `exportRadarHtml` 重载属于 A《给 D 的 M3 任务说明》第 2 节首轮交接项，其精确签名以 A 同步《M3 分工与最终交付计划》第 3 节为准；确认后一次补齐声明、实现、调用示例与测试，当前不擅自新增公共重载。
+- 2026-12-28：按 `docs/M3-公共接口与口径.md` 第 5 节补齐双组 `exportRadarHtml` 重载（`include/chart.h`、`src/chart.cpp`），`tests/d-m3.cpp` 同步扩充非法参数、转义、零分、无数据系列与覆盖已有文件断言，总计 187 项检查（其中新增 57 项）。

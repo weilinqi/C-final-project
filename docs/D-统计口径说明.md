@@ -1,9 +1,9 @@
 # D 模块 M1：统计口径与规则定稿
 
 > 提交人：吴宇萱（D，学号 26123339）  
-> 阶段：M1 设计冻结；M2 实现同步（2026-12-22）；M3 单科扩展与特色统计生效同步（2026-12-25）  
+> 阶段：M1 设计冻结；M2 实现同步（2026-12-22）；M3 单科扩展与特色统计生效同步（2026-12-25）；个人/班级九科接口补齐（2026-12-28）  
 > 关联文件：`include/service_stat.h`、`src/service_stat.cpp`、`tests/d-m2.cpp`、`tests/d-m3.cpp`、`tools/test-d-m2.ps1`、`tools/test-d-m3.ps1`  
-> 依据：`AI开发说明-学生成绩管理系统.md` 第 3.6 节、`成绩管理系统-M1分工与第一阶段计划.md` 第五部分，以及 A《给 D 的 M1 任务说明》第 3 节
+> 依据：`AI开发说明-学生成绩管理系统.md` 第 3.6 节、`成绩管理系统-M1分工与第一阶段计划.md` 第五部分、`docs/M3-公共接口与口径.md`（A 2026-12-25 采用的总计划第 3 节基线），以及 A《给 D 的 M1 任务说明》第 3 节
 
 ## 0. 本次修订记录（按 A 的 M1 交接任务）
 
@@ -17,13 +17,14 @@
 | 4 | 待确认问题 | 改为"建议 / 理由 / 状态"结构化清单，便于评审逐条拍板 |
 | 5 | M2 收尾行为对齐（2026-12-22） | 按 `src/service_stat.cpp` 实际实现补齐"无完整学生仍填单科""单科无数据保留考试满分""数组容量与无效考试契约"；待确认项保持待确认，不冒充全组决议 |
 | 6 | M3 生效同步（2026-12-25） | 按 A《给 D 的 M3 任务说明》首轮确认追加 `SubjectRate` 三字段；实现四个特色函数；总分/单科五档与及格线改用两位小数整数交叉比较，保证 60%/70%/80%/90% 分界精确；日期顺序与排名精度写清 |
+| 7 | 个人/班级九科接口补齐（2026-12-28） | 按 `docs/M3-公共接口与口径.md` 第 3 节原样声明并实现 `calcStudentSubjectRates`、`calcClassSubjectRates`，与全体入口共用同一单科填充逻辑，保证三类对象严格隔离 |
 
 ## 1. 已确认的身份与边界
 
 - 我是吴宇萱，角色 D，负责总分与单科统计、趋势分析、强弱项、HTML/SVG 图表和调试记录。
 - 可修改文件仅限：`include/service_stat.h`、`src/service_stat.cpp`、`include/chart.h`、`src/chart.cpp`，以及 D 的文档。M1 阶段只建立公共头文件与定稿规则，不写 `.cpp` 实现。
 - 本次不修改其他成员文件，不新增公共接口。
-- 使用的公共类型与函数全部来自 `service_stat.h`、`chart.h` 冻结接口：`SubjectRate`、`ExamStats`、`TrendPoint`、`stats::calcExamStats`、`stats::calcSubjectStats`、`stats::calcStudentTrend`、`stats::calcClassTrend`、`stats::findWeakSubjects`、`stats::rankProgress`。
+- 使用的公共类型与函数全部来自 `service_stat.h`、`chart.h` 冻结与 M3 生效接口：`SubjectRate`、`ExamStats`、`TrendPoint`、`stats::calcExamStats`、`stats::calcSubjectStats`、`stats::calcStudentSubjectRates`、`stats::calcClassSubjectRates`、`stats::calcStudentTrend`、`stats::calcClassTrend`、`stats::findWeakSubjects`、`stats::rankProgress`。
 - 小组已定、不可擅自更改：九科顺序、`ExamNode/StudentNode/ScoreNode` 字段、数据文件格式、函数名与参数、缺科用 `-` 表示、总分排名只纳入该场所有计入科目都有成绩的学生。
 - 说明：A《给 D 的 M1 任务说明》要求先读取 `include/model.h`、`include/list.h`；当前仓库尚未提交这两个文件，本次按总说明第 3.1、3.2 节的冻结定义核对接口，语法检查用临时桩文件完成，不写入仓库。
 
@@ -69,6 +70,30 @@
 - 单科 `validCount`（该科有成绩者）与 `ExamStats::validCount`（成绩完整者）刻意不同：单科按科单独统计，缺某科不影响其他科。
 - **M3 扩展字段（A 首轮确认生效，见 `D-M2-单科字段调整建议.md`）：** `maxScore` / `minScore` 用该科**首个有效值初始化**后逐项取最大/最小，避免最低分被固定初值 0 影响；有效零分正常进入人数、最高最低与第一档；`distribution[5]` 为该科有效成绩按得分率的五档人数。无有效成绩时新字段与分布为 0，计入科目保留该场 `fullScore`；不考科目保留科目下标，满分、人数与新字段全 0。
 - **精确分界：** 分数按两位小数存储，及格判定与五档分界统一用 `scoreKey(score) × 100` 与 `scoreKey(fullScore) × 60/70/80/90` 的整数交叉比较（`scoreKey = llround(score × 100)`），保证 0%、60%、70%、80%、90%、100% 及分界上下两位小数、小数满分时及格人数与分段一致，不受浮点误差影响。
+
+## 4A. 个人与班级九科结果：`stats::calcStudentSubjectRates` / `stats::calcClassSubjectRates`
+
+依据 `docs/M3-公共接口与口径.md` 第 3 节，2026-12-28 已同步声明与实现：
+
+```cpp
+int calcStudentSubjectRates(const StudentList& students,
+                            const ExamList& exams,
+                            const std::string& studentId,
+                            const std::string& examId,
+                            SubjectRate out[], int maxOut);
+
+int calcClassSubjectRates(const StudentList& students,
+                          const ExamList& exams,
+                          const std::string& className,
+                          const std::string& examId,
+                          SubjectRate out[], int maxOut);
+```
+
+- 两者与 `calcSubjectStats` 共用同一单科填充逻辑，仅限定统计人群：个人为指定学生一人，班级为 `className` 相同的学生，全体为全部学生。返回实际填充科数 `min(maxOut, 9)`。
+- **个人结果：** 有该科有效成绩时 `validCount=1`，`averageScore = maxScore = minScore = 本人得分`，`rate = 本人得分 / 该场满分`，`passRate` 为 0 或 1，对应五档人数为 1；该科缺考/不考/无记录时 `validCount=0`，计入科目保留 `fullScore`，其余数值与分布为 0。
+- **班级结果：** 仅统计该班有效成绩，按科独立计算；有效零分计入人数、最高最低与第一档，缺考排除；计入科目保留满分，不考科目满分与人数均为 0。
+- **无效参数：** 学生/班级不存在、考试不存在、班级名为空、`out == nullptr` 或 `maxOut <= 0` 一律返回 `0`，不写数组。
+- **对象隔离：** 全体、班级、个人三种对象的有效人数与统计值各自独立计算，C 应在标题与雷达图副标题中准确标注对象类型，不混用数组。
 
 ## 5. 个人趋势：`stats::calcStudentTrend`
 
@@ -142,4 +167,5 @@
 - 总分统计人群（第 1、2 项）与单科字段扩展（`D-M2-单科字段调整建议.md`）**仍待 A/C 确认**，本清单不因 26 项检查通过而改成"已冻结"。
 - 本次 M2 收尾按 A 要求对第 3、4 节补齐了与实现一致的边界行为，未改动统计口径本身。
 - 2026-12-23 A 复核：A 用 GCC 16.2.0 编译运行 `tests/d-m2.cpp`，实际输出 `D M2 checks 119, failures 0`；总分统计人群采用当前实现的"成绩完整"口径，其正式确认状态由 A 记录；单科字段方案 A 仍待 A 明确确认并协调公共头文件同步；单科得分率两种表述在满分固定时等价，统一文档即可。
-- 2026-12-25 M3 首轮确认：A《给 D 的 M3 任务说明》第 2、3 节要求在 `SubjectRate` 末尾追加 `maxScore`、`minScore`、`distribution[5]`，D 已同步 `include/service_stat.h` 并按本文件口径实现；趋势 `rank=-1` 哨兵、60%/90% 强弱阈值、两位小数精度与并列跳号按 A 的 M3 说明执行。新增接口 `calcStudentSubjectRates`、`calcClassSubjectRates` 与双组 `exportRadarHtml` 重载的参数以 A 同步《M3 分工与最终交付计划》第 3 节为准，未确认前不擅自新增公共声明。
+- 2026-12-25 M3 首轮确认：A《给 D 的 M3 任务说明》第 2、3 节要求在 `SubjectRate` 末尾追加 `maxScore`、`minScore`、`distribution[5]`，D 已同步 `include/service_stat.h` 并按本文件口径实现；趋势 `rank=-1` 哨兵、60%/90% 强弱阈值、两位小数精度与并列跳号按 A 的 M3 说明执行。
+- 2026-12-25 A 发布 `docs/M3-公共接口与口径.md`（采用总计划第 3 节基线），明确 `calcStudentSubjectRates`、`calcClassSubjectRates` 与双组 `exportRadarHtml` 重载的精确签名；2026-12-28 D 已按该文档补齐声明、实现与测试，接口参数与口径以该文档为准。
