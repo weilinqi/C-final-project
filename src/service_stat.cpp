@@ -1,9 +1,7 @@
 #include "service_stat.h"
 
-#include <algorithm>
 #include <cmath>
 #include <iostream>
-#include <vector>
 
 // M2/M3 统计实现：
 // - calcExamStats / calcSubjectStats：总分与单科基础统计（含 M3 单科最高/最低/五档）。
@@ -148,18 +146,26 @@ void resetExamStats(ExamStats& out) {
     }
 }
 
-// 按考试日期升序、同日按编号字典序排列考试指针，使用局部数组，不改动主链。
-std::vector<const ExamNode*> orderedExams(const ExamList& exams) {
-    std::vector<const ExamNode*> result;
+using ExamPtr = const ExamNode*;
+
+// 按考试日期升序、同日按编号字典序排列考试指针到调用者提供的原生数组，
+// 使用手写稳定插入排序，不改动考试主链，不使用 STL 容器或排序算法。
+int orderedExams(const ExamList& exams, const ExamNode* out[]) {
+    int n = 0;
     for (const ExamNode* e = exams.head(); e != nullptr; e = e->next) {
-        result.push_back(e);
+        out[n++] = e;
     }
-    std::stable_sort(result.begin(), result.end(),
-                     [](const ExamNode* a, const ExamNode* b) {
-                         if (a->date != b->date) return a->date < b->date;
-                         return a->id < b->id;
-                     });
-    return result;
+    for (int i = 1; i < n; ++i) {
+        const ExamNode* key = out[i];
+        int j = i - 1;
+        while (j >= 0 && (out[j]->date > key->date ||
+                          (out[j]->date == key->date && out[j]->id > key->id))) {
+            out[j + 1] = out[j];
+            --j;
+        }
+        out[j + 1] = key;
+    }
+    return n;
 }
 
 // 个人总分在某场完整人群中的名次：同分并列并跳号（1 + 严格高于自己的人数）。
@@ -180,30 +186,37 @@ struct RankEntry {
 };
 
 // 计算某场考试完整人群的总分名次（同分并列并跳号，两位小数精度）。
-std::vector<RankEntry> examTotalRanks(const StudentList& students,
-                                      const ExamNode* exam) {
-    std::vector<RankEntry> rows;
+// 使用调用者提供的原生数组与手写稳定插入排序，同分保持原链表相对顺序。
+int examTotalRanks(const StudentList& students, const ExamNode* exam, RankEntry out[]) {
+    int n = 0;
     for (const StudentNode* s = students.head(); s != nullptr; s = s->next) {
         const ScoreNode* sn = s->scores.find(exam->id);
         if (!isCompleteForExam(sn, exam)) continue;
-        RankEntry row;
-        row.student = s;
-        row.totalKey = scoreKey(sn->total);
-        rows.push_back(row);
+        out[n].student = s;
+        out[n].totalKey = scoreKey(sn->total);
+        out[n].rank = 0;
+        ++n;
     }
-    std::sort(rows.begin(), rows.end(), [](const RankEntry& a, const RankEntry& b) {
-        return a.totalKey > b.totalKey;
-    });
-    for (std::size_t i = 0; i < rows.size(); ++i) {
-        rows[i].rank = (i > 0 && rows[i].totalKey < rows[i - 1].totalKey)
-                           ? static_cast<int>(i) + 1
-                           : (i == 0 ? 1 : rows[i - 1].rank);
+    for (int i = 1; i < n; ++i) {
+        const RankEntry key = out[i];
+        int j = i - 1;
+        while (j >= 0 && out[j].totalKey < key.totalKey) {
+            out[j + 1] = out[j];
+            --j;
+        }
+        out[j + 1] = key;
     }
-    return rows;
+    for (int i = 0; i < n; ++i) {
+        out[i].rank = (i == 0) ? 1
+                               : (out[i].totalKey < out[i - 1].totalKey
+                                      ? i + 1
+                                      : out[i - 1].rank);
+    }
+    return n;
 }
 
-int findRank(const std::vector<RankEntry>& rows, const std::string& studentId) {
-    for (std::size_t i = 0; i < rows.size(); ++i) {
+int findRank(const RankEntry rows[], int n, const std::string& studentId) {
+    for (int i = 0; i < n; ++i) {
         if (rows[i].student != nullptr && rows[i].student->id == studentId) {
             return rows[i].rank;
         }
@@ -350,8 +363,9 @@ int stats::calcStudentTrend(const StudentList& students,
     const StudentNode* student = students.find(studentId);
     if (student == nullptr) return 0;
 
-    const std::vector<const ExamNode*> ordered = orderedExams(exams);
-    const int totalExams = static_cast<int>(ordered.size());
+    const int examCap = exams.size();
+    ExamPtr* ordered = examCap > 0 ? new ExamPtr[examCap] : nullptr;
+    const int totalExams = orderedExams(exams, ordered);
     const int count = totalExams < maxOut ? totalExams : maxOut;
 
     for (int i = 0; i < count; ++i) {
@@ -377,6 +391,7 @@ int stats::calcStudentTrend(const StudentList& students,
             point.rank = 0; // 单科有效点无排名
         }
     }
+    delete[] ordered;
     return count;
 }
 
@@ -398,8 +413,9 @@ int stats::calcClassTrend(const StudentList& students,
     }
     if (!hasClass) return 0;
 
-    const std::vector<const ExamNode*> ordered = orderedExams(exams);
-    const int totalExams = static_cast<int>(ordered.size());
+    const int examCap = exams.size();
+    ExamPtr* ordered = examCap > 0 ? new ExamPtr[examCap] : nullptr;
+    const int totalExams = orderedExams(exams, ordered);
     const int count = totalExams < maxOut ? totalExams : maxOut;
 
     for (int i = 0; i < count; ++i) {
@@ -439,6 +455,7 @@ int stats::calcClassTrend(const StudentList& students,
             point.rank = 0; // 班级有效点无排名
         }
     }
+    delete[] ordered;
     return count;
 }
 
@@ -480,8 +497,11 @@ void stats::rankProgress(const StudentList& students,
         return;
     }
 
-    const std::vector<RankEntry> firstRanks = examTotalRanks(students, first);
-    const std::vector<RankEntry> secondRanks = examTotalRanks(students, second);
+    const int cap = students.size();
+    RankEntry* firstRanks = cap > 0 ? new RankEntry[cap] : nullptr;
+    RankEntry* secondRanks = cap > 0 ? new RankEntry[cap] : nullptr;
+    const int firstCount = examTotalRanks(students, first, firstRanks);
+    const int secondCount = examTotalRanks(students, second, secondRanks);
 
     struct ProgressRow {
         const StudentNode* student = nullptr;
@@ -489,32 +509,43 @@ void stats::rankProgress(const StudentList& students,
         int secondRank = 0;
         int delta = 0;
     };
-    std::vector<ProgressRow> rows;
-    for (std::size_t i = 0; i < firstRanks.size(); ++i) {
-        const int r2 = findRank(secondRanks, firstRanks[i].student->id);
+    ProgressRow* rows = firstCount > 0 ? new ProgressRow[firstCount] : nullptr;
+    int rowCount = 0;
+    for (int i = 0; i < firstCount; ++i) {
+        const int r2 = findRank(secondRanks, secondCount, firstRanks[i].student->id);
         if (r2 <= 0) continue; // 只比较两场均可排名的学生
-        ProgressRow row;
-        row.student = firstRanks[i].student;
-        row.firstRank = firstRanks[i].rank;
-        row.secondRank = r2;
-        row.delta = row.firstRank - row.secondRank; // 正数表示名次前进
-        rows.push_back(row);
+        rows[rowCount].student = firstRanks[i].student;
+        rows[rowCount].firstRank = firstRanks[i].rank;
+        rows[rowCount].secondRank = r2;
+        rows[rowCount].delta = firstRanks[i].rank - r2; // 正数表示名次前进
+        ++rowCount;
     }
+    delete[] firstRanks;
+    delete[] secondRanks;
 
-    if (rows.empty()) {
+    if (rowCount == 0) {
+        delete[] rows;
         std::cout << "进步榜：两场考试没有可比的成绩完整学生。\n";
         return;
     }
 
-    std::sort(rows.begin(), rows.end(), [](const ProgressRow& a, const ProgressRow& b) {
-        if (a.delta != b.delta) return a.delta > b.delta;
-        return a.student->id < b.student->id; // 同进步值按学号字典序
-    });
+    // 手写稳定插入排序：进步值降序，同值按学号字典序
+    for (int i = 1; i < rowCount; ++i) {
+        const ProgressRow key = rows[i];
+        int j = i - 1;
+        while (j >= 0 && (rows[j].delta < key.delta ||
+                          (rows[j].delta == key.delta &&
+                           rows[j].student->id > key.student->id))) {
+            rows[j + 1] = rows[j];
+            --j;
+        }
+        rows[j + 1] = key;
+    }
 
     int advanced = 0, declined = 0, same = 0;
     std::cout << "进步榜：" << firstExamId << " -> " << secondExamId << "\n";
     std::cout << "学号 姓名 班级 前场名次 后场名次 进步值 状态\n";
-    for (std::size_t i = 0; i < rows.size(); ++i) {
+    for (int i = 0; i < rowCount; ++i) {
         const ProgressRow& r = rows[i];
         const char* status = r.delta > 0 ? "前进" : (r.delta < 0 ? "后退" : "持平");
         if (r.delta > 0) ++advanced;
@@ -526,4 +557,5 @@ void stats::rankProgress(const StudentList& students,
     }
     std::cout << "汇总：前进 " << advanced << " 人，后退 " << declined << " 人，持平 "
               << same << " 人。\n";
+    delete[] rows;
 }

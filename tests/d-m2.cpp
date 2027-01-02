@@ -9,6 +9,7 @@
 
 #include <cmath>
 #include <iostream>
+#include <sstream>
 #include <string>
 #include "service_stat.h"
 
@@ -390,17 +391,62 @@ void verifyArrayCapacityAndInvalidExam(const ExamList& exams, const StudentList&
           "无效考试单科返回 0");
 }
 
-void verifyM3Placeholders(const ExamList& exams, const StudentList& students) {
+std::string captureProgress(const StudentList& students, const ExamList& exams,
+                            const std::string& a, const std::string& b) {
+    std::ostringstream captured;
+    std::streambuf* old = std::cout.rdbuf(captured.rdbuf());
+    stats::rankProgress(students, exams, a, b);
+    std::cout.rdbuf(old);
+    return captured.str();
+}
+
+void verifyM3Behavior(const ExamList& exams, const StudentList& students) {
+    // 个人总分趋势：仅使用 buildRealData 的 E01/E02/E03 三场考试
     TrendPoint points[4];
-    SubjectRate weak[9];
-    check(stats::calcStudentTrend(students, exams, "20230101", ALL_SUBJECTS, points, 4) == 0,
-          "M3 占位 calcStudentTrend 返回 0");
-    check(stats::calcClassTrend(students, exams, "计科2301", ALL_SUBJECTS, points, 4) == 0,
-          "M3 占位 calcClassTrend 返回 0");
-    check(stats::findWeakSubjects(students, exams, "E01", 0.6, weak, 9) == 0,
-          "M3 占位 findWeakSubjects 返回 0");
-    stats::rankProgress(students, exams, "E01", "E02");
-    check(true, "M3 占位 rankProgress 可链接且无副作用");
+    const int pn = stats::calcStudentTrend(students, exams, "20230101", ALL_SUBJECTS, points, 4);
+    check(pn == 3, "个人总分趋势返回 3 点");
+    if (pn == 3) {
+        check(points[0].examId == "E01" && near(points[0].averageScore, 899.0) &&
+              points[0].rank == 2, "20230101 E01 总分 899、第 2 名");
+        check(points[1].examId == "E02" && near(points[1].averageScore, 752.0) &&
+              points[1].rank == 2, "20230101 E02 总分 752、第 2 名");
+        check(points[2].examId == "E03" && near(points[2].averageScore, 750.75) &&
+              points[2].rank == 2, "20230101 E03 总分 750.75、第 2 名");
+    }
+
+    // 班级总分趋势：计科2301 完整人群平均分，有效班级点 rank=0
+    TrendPoint classPoints[4];
+    const int cn = stats::calcClassTrend(students, exams, "计科2301", ALL_SUBJECTS,
+                                         classPoints, 4);
+    check(cn == 3, "班级总分趋势返回 3 点");
+    if (cn == 3) {
+        check(classPoints[0].examId == "E01" &&
+              near(classPoints[0].averageScore, 1949.0 / 3.0) && classPoints[0].rank == 0,
+              "计科2301 E01 平均 1949/3、rank=0");
+        check(classPoints[1].examId == "E02" &&
+              near(classPoints[1].averageScore, 704.0) && classPoints[1].rank == 0,
+              "计科2301 E02 平均 704、rank=0");
+        check(classPoints[2].examId == "E03" &&
+              near(classPoints[2].averageScore, 2190.75 / 3.0) && classPoints[2].rank == 0,
+              "计科2301 E03 平均 2190.75/3、rank=0");
+    }
+
+    // E01 薄弱科：0.60 阈值 0 科，0.65 阈值仅语文
+    SubjectRate weak[SUBJECT_COUNT];
+    check(stats::findWeakSubjects(students, exams, "E01", 0.60, weak, SUBJECT_COUNT) == 0,
+          "E01 阈值 0.60 薄弱科 0 科");
+    const int wn = stats::findWeakSubjects(students, exams, "E01", 0.65, weak, SUBJECT_COUNT);
+    check(wn == 1, "E01 阈值 0.65 薄弱科 1 科");
+    if (wn == 1) {
+        check(weak[0].subject == SUB_CHINESE, "E01 阈值 0.65 薄弱科为语文");
+    }
+
+    // E01 -> E02 进退步榜：捕获真实输出，核对个人名次与汇总
+    const std::string out = captureProgress(students, exams, "E01", "E02");
+    check(out.find("20230102 李四 计科2301 4 3 1 前进") != std::string::npos,
+          "20230102 名次 4->3 前进 1");
+    check(out.find("前进 1 人，后退 0 人，持平 2 人") != std::string::npos,
+          "E01->E02 进退步汇总：前进 1、后退 0、持平 2");
 }
 
 } // namespace
@@ -419,7 +465,7 @@ int main() {
     verifySingleStudentAndMissingOne(exams);
     verifyNoCompleteButSomeSubject(exams);
     verifyArrayCapacityAndInvalidExam(exams, students);
-    verifyM3Placeholders(exams, students);
+    verifyM3Behavior(exams, students);
 
     std::cout << "D M2 checks " << checks << ", failures " << failures << "\n";
     return failures == 0 ? 0 : 1;

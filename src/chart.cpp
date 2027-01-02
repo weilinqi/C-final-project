@@ -1,11 +1,16 @@
 #include "chart.h"
 
+#include <chrono>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <fstream>
 #include <iomanip>
 #include <sstream>
 #include <string>
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 // M3 图表导出实现：UTF-8、HTML 内嵌手写 SVG、零外部依赖。
 // 规格依据：docs/D-图表输出规格.md、A《给 D 的 M3 任务说明》第六节。
@@ -43,44 +48,117 @@ std::string fmt1(double value) {
     return os.str();
 }
 
-bool fileExists(const std::string& path) {
-    std::ifstream in(path.c_str(), std::ios::binary);
-    return in.good();
+#ifdef _WIN32
+using NativePath = std::wstring;
+
+// Windows 下 std::ofstream 的 char* 路径按 ANSI 代码页解释，UTF-8 中文会乱码；
+// 统一转 UTF-16 后用宽字符文件 API 打开，保证中文路径按预期名称落盘。
+NativePath toNativePath(const std::string& utf8) {
+    if (utf8.empty()) return L"";
+    const int len = MultiByteToWideChar(CP_UTF8, 0, utf8.c_str(),
+                                        static_cast<int>(utf8.size()), nullptr, 0);
+    if (len <= 0) return L"";
+    std::wstring wide(static_cast<std::size_t>(len), L'\0');
+    if (MultiByteToWideChar(CP_UTF8, 0, utf8.c_str(),
+                            static_cast<int>(utf8.size()), &wide[0], len) <= 0) {
+        return L"";
+    }
+    return wide;
 }
 
-// 先写临时文件并确认 flush 成功，再以备份方式替换目标；失败时清理临时文件并恢复已有文件。
+bool nativeFileExists(const NativePath& p) {
+    FILE* f = _wfopen(p.c_str(), L"rb");
+    if (f == nullptr) return false;
+    std::fclose(f);
+    return true;
+}
+
+bool nativeRemove(const NativePath& p) { return _wremove(p.c_str()) == 0; }
+bool nativeRename(const NativePath& from, const NativePath& to) {
+    return _wrename(from.c_str(), to.c_str()) == 0;
+}
+FILE* nativeOpenWrite(const NativePath& p) { return _wfopen(p.c_str(), L"wb"); }
+#else
+using NativePath = std::string;
+
+NativePath toNativePath(const std::string& utf8) { return utf8; }
+
+bool nativeFileExists(const NativePath& p) {
+    FILE* f = std::fopen(p.c_str(), "rb");
+    if (f == nullptr) return false;
+    std::fclose(f);
+    return true;
+}
+
+bool nativeRemove(const NativePath& p) { return std::remove(p.c_str()) == 0; }
+bool nativeRename(const NativePath& from, const NativePath& to) {
+    return std::rename(from.c_str(), to.c_str()) == 0;
+}
+FILE* nativeOpenWrite(const NativePath& p) { return std::fopen(p.c_str(), "wb"); }
+#endif
+
+// 本轮独占临时/备份名：时间刻度 + 进程内递增计数 + 候选探测，
+// 绝不复用或删除固定的 .tmp/.bak，避免误伤同目录无关文件。
+unsigned long long uniqueStamp() {
+    static unsigned long long counter = 0;
+    ++counter;
+    const unsigned long long tick = static_cast<unsigned long long>(
+        std::chrono::steady_clock::now().time_since_epoch().count());
+    return tick ^ (counter * 0x9e3779b97f4a7c15ULL);
+}
+
+bool pickExclusiveNames(const NativePath& path, NativePath& tmp, NativePath& bak) {
+    const unsigned long long stamp = uniqueStamp();
+    const NativePath suffixTmp = toNativePath(".tmp");
+    const NativePath suffixBak = toNativePath(".bak");
+    for (unsigned int attempt = 0; attempt < 64; ++attempt) {
+        std::ostringstream tag;
+        tag << ".dchart-" << stamp << "-" << attempt;
+        const NativePath suffix = toNativePath(tag.str());
+        const NativePath candTmp = path + suffix + suffixTmp;
+        const NativePath candBak = path + suffix + suffixBak;
+        if (!nativeFileExists(candTmp) && !nativeFileExists(candBak)) {
+            tmp = candTmp;
+            bak = candBak;
+            return true;
+        }
+    }
+    return false;
+}
+
+// 写本轮独占临时文件并核对写入/关闭结果，再以本轮独占备份替换目标；
+// 失败时只清理本轮创建的文件并恢复已有目标，不触碰任何无关文件。
 bool writeFileSafely(const std::string& path, const std::string& content) {
     if (path.empty()) return false;
-    const std::string tmp = path + ".tmp";
-    const std::string bak = path + ".bak";
-    std::remove(tmp.c_str());
+    const NativePath nativePath = toNativePath(path);
+    if (nativePath.empty()) return false;
+    NativePath tmp, bak;
+    if (!pickExclusiveNames(nativePath, tmp, bak)) return false;
 
-    {
-        std::ofstream out(tmp.c_str(), std::ios::binary | std::ios::trunc);
-        if (!out.good()) return false;
-        out << content;
-        out.flush();
-        if (!out.good()) {
-            std::remove(tmp.c_str());
-            return false;
-        }
+    FILE* out = nativeOpenWrite(tmp);
+    if (out == nullptr) return false;
+    const bool wrote = content.empty() ||
+                       (std::fwrite(content.data(), 1, content.size(), out) == content.size());
+    const bool closed = (std::fclose(out) == 0);
+    if (!wrote || !closed) {
+        nativeRemove(tmp);
+        return false;
     }
 
     bool hasBackup = false;
-    if (fileExists(path)) {
-        std::remove(bak.c_str());
-        if (std::rename(path.c_str(), bak.c_str()) != 0) {
-            std::remove(tmp.c_str());
+    if (nativeFileExists(nativePath)) {
+        if (!nativeRename(nativePath, bak)) {
+            nativeRemove(tmp);
             return false;
         }
         hasBackup = true;
     }
-    if (std::rename(tmp.c_str(), path.c_str()) != 0) {
-        if (hasBackup) std::rename(bak.c_str(), path.c_str());
-        std::remove(tmp.c_str());
+    if (!nativeRename(tmp, nativePath)) {
+        if (hasBackup) nativeRename(bak, nativePath);
+        nativeRemove(tmp);
         return false;
     }
-    if (hasBackup) std::remove(bak.c_str());
+    if (hasBackup) nativeRemove(bak);
     return true;
 }
 
@@ -96,7 +174,9 @@ bool chart::exportTrendHtml(const std::string& filePath,
     int validCount = 0;
     for (int i = 0; i < count; ++i) {
         if (points[i].rank < 0) continue; // 无数据点不参与纵轴上限
-        if (!std::isfinite(points[i].averageScore)) return false;
+        if (!std::isfinite(points[i].averageScore) || !std::isfinite(points[i].rate)) {
+            return false;
+        }
         if (points[i].averageScore > maxScore) maxScore = points[i].averageScore;
         ++validCount;
     }
@@ -208,18 +288,31 @@ bool chart::exportRadarHtml(const std::string& filePath,
                             int count) {
     if (rates == nullptr || count <= 0) return false;
     const int axes = count < SUBJECT_COUNT ? count : SUBJECT_COUNT;
+    // 与双组雷达一致：按 subject 下标归一化到固定九轴，校验重复科目与数值有限性。
+    SubjectRate byAxis[SUBJECT_COUNT];
+    bool seen[SUBJECT_COUNT] = {false};
+    for (int i = 0; i < SUBJECT_COUNT; ++i) {
+        byAxis[i] = SubjectRate{};
+        byAxis[i].subject = static_cast<SubjectIndex>(i);
+    }
     int validAxes = 0;
     for (int i = 0; i < axes; ++i) {
-        if (rates[i].subject < 0 || rates[i].subject >= SUBJECT_COUNT) return false;
-        if (rates[i].validCount > 0) {
-            if (!std::isfinite(rates[i].rate)) return false;
-            ++validAxes;
+        const int subject = static_cast<int>(rates[i].subject);
+        if (subject < 0 || subject >= SUBJECT_COUNT || seen[subject]) return false;
+        if (rates[i].validCount < 0) return false;
+        if (!std::isfinite(rates[i].fullScore) || !std::isfinite(rates[i].averageScore) ||
+            !std::isfinite(rates[i].rate) || !std::isfinite(rates[i].maxScore) ||
+            !std::isfinite(rates[i].minScore)) {
+            return false;
         }
+        seen[subject] = true;
+        byAxis[subject] = rates[i];
+        if (rates[i].validCount > 0) ++validAxes;
     }
     if (validAxes == 0) return false; // 全无有效数据：不生成误导图表
 
     const double cx = 400.0, cy = 300.0, radius = 210.0;
-    const double step = (axes == SUBJECT_COUNT) ? 40.0 : (360.0 / axes);
+    const double step = 40.0;
     const double pi = 3.14159265358979323846;
 
     std::ostringstream svg;
@@ -231,11 +324,11 @@ bool chart::exportRadarHtml(const std::string& filePath,
     svg << "<text x=\"400\" y=\"56\" text-anchor=\"middle\" font-size=\"13\" "
            "fill=\"#4b5563\">对象：" << escapeHtml(studentName) << "</text>\n";
 
-    // 五层正多边形网格
+    // 五层正多边形网格（固定九科顺序，与双组雷达一致）
     for (int level = 1; level <= 5; ++level) {
         const double r = radius * level / 5.0;
         svg << "<polygon fill=\"none\" stroke=\"#d0d7e5\" stroke-width=\"1\" points=\"";
-        for (int i = 0; i < axes; ++i) {
+        for (int i = 0; i < SUBJECT_COUNT; ++i) {
             const double theta = (-90.0 + i * step) * pi / 180.0;
             const double x = cx + r * std::cos(theta);
             const double y = cy + r * std::sin(theta);
@@ -245,7 +338,7 @@ bool chart::exportRadarHtml(const std::string& filePath,
         svg << "\"/>\n";
     }
     // 轴线与科目标签
-    for (int i = 0; i < axes; ++i) {
+    for (int i = 0; i < SUBJECT_COUNT; ++i) {
         const double theta = (-90.0 + i * step) * pi / 180.0;
         const double x = cx + radius * std::cos(theta);
         const double y = cy + radius * std::sin(theta);
@@ -253,20 +346,20 @@ bool chart::exportRadarHtml(const std::string& filePath,
             << fmt1(x) << "\" y2=\"" << fmt1(y) << "\" stroke=\"#d0d7e5\" stroke-width=\"1\"/>\n";
         const double lx = cx + (radius + 28.0) * std::cos(theta);
         const double ly = cy + (radius + 28.0) * std::sin(theta);
-        const bool noData = (rates[i].validCount == 0);
+        const bool noData = (byAxis[i].validCount == 0);
         svg << "<text x=\"" << fmt1(lx) << "\" y=\"" << fmt1(ly + 4)
             << "\" text-anchor=\"middle\" font-size=\"12\" fill=\"#374151\">"
-            << escapeHtml(SUBJECT_NAMES[rates[i].subject]);
+            << escapeHtml(SUBJECT_NAMES[i]);
         if (noData) svg << "（无数据）";
         svg << "</text>\n";
     }
 
     // 得分率多边形：无数据科目半径取 0，单独画空心点与"无数据"标注
     svg << "<polygon fill=\"rgba(43,127,255,0.25)\" stroke=\"#2b7fff\" stroke-width=\"2.5\" points=\"";
-    for (int i = 0; i < axes; ++i) {
+    for (int i = 0; i < SUBJECT_COUNT; ++i) {
         const double theta = (-90.0 + i * step) * pi / 180.0;
-        const double ratio = (rates[i].validCount > 0)
-                                 ? clampValue(rates[i].rate, 0.0, 1.0)
+        const double ratio = (byAxis[i].validCount > 0)
+                                 ? clampValue(byAxis[i].rate, 0.0, 1.0)
                                  : 0.0;
         const double x = cx + radius * ratio * std::cos(theta);
         const double y = cy + radius * ratio * std::sin(theta);
@@ -275,10 +368,10 @@ bool chart::exportRadarHtml(const std::string& filePath,
     }
     svg << "\"/>\n";
 
-    for (int i = 0; i < axes; ++i) {
+    for (int i = 0; i < SUBJECT_COUNT; ++i) {
         const double theta = (-90.0 + i * step) * pi / 180.0;
-        const bool noData = (rates[i].validCount == 0);
-        const double ratio = noData ? 0.0 : clampValue(rates[i].rate, 0.0, 1.0);
+        const bool noData = (byAxis[i].validCount == 0);
+        const double ratio = noData ? 0.0 : clampValue(byAxis[i].rate, 0.0, 1.0);
         const double x = cx + radius * ratio * std::cos(theta);
         const double y = cy + radius * ratio * std::sin(theta);
         if (noData) {

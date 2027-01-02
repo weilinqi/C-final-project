@@ -11,6 +11,9 @@
 #include <string>
 #include "chart.h"
 #include "service_stat.h"
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 namespace {
 
@@ -187,11 +190,31 @@ void verifySubjectExt(const ExamList& exams, const StudentList& students) {
     checkNear(arr[SUB_CHINESE].minScore, 0.0, "E01 语文最低 0");
     checkDist(arr[SUB_CHINESE].distribution, 1, 1, 2, 0, 1, "E01 语文五档 1/1/2/0/1");
 
-    // E02 物理/化学不考
-    check(arr[SUB_PHYSICS].validCount == 0 && near(arr[SUB_PHYSICS].fullScore, 0.0) &&
-          near(arr[SUB_PHYSICS].maxScore, 0.0) && near(arr[SUB_PHYSICS].minScore, 0.0) &&
-          arr[SUB_PHYSICS].distribution[0] == 0,
-          "E02 不考科目新字段全 0 且占位");
+    // E02 物理/化学不考：先重新按 E02 填充 arr，再断言两科元信息与新字段
+    check(stats::calcSubjectStats(students, exams, "E02", arr, SUBJECT_COUNT) == 9,
+          "E02 calcSubjectStats 返回 9");
+    check(arr[SUB_PHYSICS].subject == SUB_PHYSICS &&
+          arr[SUB_PHYSICS].validCount == 0 &&
+          near(arr[SUB_PHYSICS].fullScore, 0.0) &&
+          near(arr[SUB_PHYSICS].maxScore, 0.0) &&
+          near(arr[SUB_PHYSICS].minScore, 0.0) &&
+          arr[SUB_PHYSICS].distribution[0] == 0 &&
+          arr[SUB_PHYSICS].distribution[1] == 0 &&
+          arr[SUB_PHYSICS].distribution[2] == 0 &&
+          arr[SUB_PHYSICS].distribution[3] == 0 &&
+          arr[SUB_PHYSICS].distribution[4] == 0,
+          "E02 物理不考：下标正确、新字段全 0 且占位");
+    check(arr[SUB_CHEMISTRY].subject == SUB_CHEMISTRY &&
+          arr[SUB_CHEMISTRY].validCount == 0 &&
+          near(arr[SUB_CHEMISTRY].fullScore, 0.0) &&
+          near(arr[SUB_CHEMISTRY].maxScore, 0.0) &&
+          near(arr[SUB_CHEMISTRY].minScore, 0.0) &&
+          arr[SUB_CHEMISTRY].distribution[0] == 0 &&
+          arr[SUB_CHEMISTRY].distribution[1] == 0 &&
+          arr[SUB_CHEMISTRY].distribution[2] == 0 &&
+          arr[SUB_CHEMISTRY].distribution[3] == 0 &&
+          arr[SUB_CHEMISTRY].distribution[4] == 0,
+          "E02 化学不考：下标正确、新字段全 0 且占位");
 
     // 输出重用：先污染为有效考试，再无效考试、再空学生
     ExamStats reused;
@@ -213,7 +236,7 @@ void verifySubjectExt(const ExamList& exams, const StudentList& students) {
 }
 
 // 2. 边界分界、两位小数、小数满分、唯一最低分（非 0）
-void verifyBoundaries(const ExamList& exams) {
+void verifyBoundaries() {
     // 小数满分 100.50，按两位小数设置 0%、60%、70%、80%、90%、100% 与分界上下
     double full[SUBJECT_COUNT];
     bool inc[SUBJECT_COUNT];
@@ -232,7 +255,8 @@ void verifyBoundaries(const ExamList& exams) {
         addStudent(students, id, "学生" + std::to_string(i), "班A");
         double sc[SUBJECT_COUNT];
         bool hs[SUBJECT_COUNT];
-        makeBlank(sc, hs); makeFull(hs);
+        makeBlank(sc, hs);
+        hs[0] = true;
         sc[0] = values[i];
         addRecord(students, custom, id, "T1", sc, hs);
     }
@@ -695,6 +719,120 @@ void verifyStudentClassAndDualRadar(const ExamList& exams,
           "双组雷达仅对无有效成绩系列画空心点，九轴不误标");
 }
 
+// 13. 图表文件保护、中文路径导出与非法输入契约
+bool fileExistsUtf8(const std::string& utf8) {
+#ifdef _WIN32
+    const int len = MultiByteToWideChar(CP_UTF8, 0, utf8.c_str(),
+                                        static_cast<int>(utf8.size()), nullptr, 0);
+    if (len <= 0) return false;
+    std::wstring wide(static_cast<std::size_t>(len), L'\0');
+    if (MultiByteToWideChar(CP_UTF8, 0, utf8.c_str(),
+                            static_cast<int>(utf8.size()), &wide[0], len) <= 0) {
+        return false;
+    }
+    return GetFileAttributesW(wide.c_str()) != INVALID_FILE_ATTRIBUTES;
+#else
+    return std::filesystem::exists(utf8);
+#endif
+}
+
+void writeTextFile(const std::string& path, const std::string& content) {
+    std::ofstream out(path.c_str(), std::ios::binary);
+    out << content;
+}
+
+void verifyChartProtectionAndBoundaries(const std::string& outDir) {
+    const std::string protDir = outDir + "/protect";
+    std::filesystem::create_directories(protDir);
+    const std::string target = protDir + "/test.html";
+    const std::string tmp = protDir + "/test.html.tmp";
+    const std::string bak = protDir + "/test.html.bak";
+    writeTextFile(target, "ORIGINAL_TARGET");
+    writeTextFile(tmp, "UNRELATED_TMP");
+    writeTextFile(bak, "UNRELATED_BAK");
+
+    TrendPoint points[2];
+    points[0].examId = "E01";
+    points[0].averageScore = 800.0;
+    points[0].rate = 0.8;
+    points[0].rank = 1;
+    points[1].examId = "E02";
+    points[1].averageScore = 850.0;
+    points[1].rate = 0.85;
+    points[1].rank = 1;
+
+    check(chart::exportTrendHtml(target, "文件保护", points, 2),
+          "趋势图导出可覆盖已有目标文件");
+    check(readFile(target).find("文件保护") != std::string::npos,
+          "目标文件内容已更新");
+    check(readFile(tmp) == "UNRELATED_TMP", "相邻 .tmp 占位文件内容未变");
+    check(readFile(bak) == "UNRELATED_BAK", "相邻 .bak 占位文件内容未变");
+    int leftover = 0;
+    for (const auto& entry : std::filesystem::directory_iterator(protDir)) {
+        if (entry.path().filename().string().find(".dchart-") != std::string::npos) {
+            ++leftover;
+        }
+    }
+    check(leftover == 0, "成功导出后无本轮独占临时/备份残留");
+
+    // 有效趋势点 rate 为 NaN：必须返回 false 且不破坏已有文件
+    const std::string targetBefore = readFile(target);
+    points[1].rate = std::numeric_limits<double>::quiet_NaN();
+    check(!chart::exportTrendHtml(target, "非法得分率", points, 2),
+          "趋势图有效点 rate 为 NaN 返回 false");
+    check(readFile(target) == targetBefore, "趋势图非法数值失败后旧文件不变");
+    points[1].rate = 0.85;
+
+    SubjectRate rates[SUBJECT_COUNT];
+    for (int i = 0; i < SUBJECT_COUNT; ++i) {
+        rates[i] = SubjectRate{};
+        rates[i].subject = static_cast<SubjectIndex>(i);
+        rates[i].fullScore = 100.0;
+        rates[i].validCount = 1;
+        rates[i].averageScore = 80.0;
+        rates[i].rate = 0.8;
+        rates[i].maxScore = 80.0;
+        rates[i].minScore = 80.0;
+    }
+    const std::string radarPath = protDir + "/radar.html";
+    check(chart::exportRadarHtml(radarPath, "单组基线", "张三", rates, 9),
+          "单组雷达基线导出成功");
+    const std::string radarBefore = readFile(radarPath);
+
+    SubjectRate dup[SUBJECT_COUNT];
+    for (int i = 0; i < SUBJECT_COUNT; ++i) dup[i] = rates[i];
+    dup[4].subject = SUB_PHYSICS;
+    check(!chart::exportRadarHtml(radarPath, "重复科目", "张三", dup, 9),
+          "单组雷达重复科目返回 false");
+    check(readFile(radarPath) == radarBefore, "单组雷达重复科目失败后旧文件不变");
+
+    SubjectRate badNum[SUBJECT_COUNT];
+    for (int i = 0; i < SUBJECT_COUNT; ++i) badNum[i] = rates[i];
+    badNum[2].rate = std::numeric_limits<double>::quiet_NaN();
+    check(!chart::exportRadarHtml(radarPath, "非法数值", "张三", badNum, 9),
+          "单组雷达非法数值返回 false");
+    check(readFile(radarPath) == radarBefore, "单组雷达非法数值失败后旧文件不变");
+
+    // UTF-8 中文路径与含空格路径
+    const std::string cnPath = protDir + "/中文.html";
+    check(chart::exportTrendHtml(cnPath, "中文路径", points, 2),
+          "中文路径趋势图导出成功");
+    check(fileExistsUtf8(cnPath), "中文文件名按预期名称落盘");
+    check(chart::exportTrendHtml(cnPath, "中文覆盖", points, 2),
+          "中文路径已存在文件可安全覆盖");
+    check(fileExistsUtf8(cnPath), "中文路径覆盖后按预期名称存在");
+    const std::string spaceDir = protDir + "/dir with space";
+    std::filesystem::create_directories(spaceDir);
+    const std::string spacePath = spaceDir + "/图表 测试.html";
+    check(chart::exportRadarHtml(spacePath, "空格与中文", "张三", rates, 9),
+          "含空格与中文路径导出成功");
+    check(fileExistsUtf8(spacePath), "含空格与中文路径按预期名称落盘");
+    check(!chart::exportRadarHtml(protDir + "/不存在目录/radar.html", "失败路径",
+                                  "张三", rates, 9),
+          "不可写路径返回 false");
+    check(readFile(radarPath) == radarBefore, "导出失败不影响已有有效文件");
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -706,12 +844,13 @@ int main(int argc, char** argv) {
     check(students.size() == 6, "真实学生数 6");
 
     verifySubjectExt(exams, students);
-    verifyBoundaries(exams);
+    verifyBoundaries();
     verifyTrends(exams, students);
     verifyWeakSubjects(exams, students);
     verifyRankProgress(exams, students);
     verifyCharts(outDir, exams, students);
     verifyStudentClassAndDualRadar(exams, students, outDir);
+    verifyChartProtectionAndBoundaries(outDir);
 
     std::cout << "D M3 checks " << checks << ", failures " << failures << "\n";
     return failures == 0 ? 0 : 1;

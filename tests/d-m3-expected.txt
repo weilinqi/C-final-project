@@ -2,11 +2,12 @@ D M3 统计、趋势、强弱科、进退步榜与图表验证预期输出（手
 
 说明：
 - 本文件是手算预期对照，不是 D 本人执行环境下的实际运行输出。
-- 运行命令见 tools/test-d-m3.ps1；通过时应无 FAIL 行，末行为 `D M3 checks 187, failures 0`。
-- 编译器、版本与实际输出待 A 在 GCC 16.2.0 环境执行后填入 docs/D-M3-统计与图表验证记录.md。
+- 历史实测：2026-12-23 旧版 187 项中有 9 项失败（1 项用错考试、8 项把有成绩输入误清空）；2027-01-02 本轮已修正两处测试输入并新增文件保护、中文路径与非法输入断言，静态断言点数为 212。
+- 运行命令见 tools/test-d-m3.ps1；通过时应无 FAIL 行，末行为 `D M3 checks 212, failures 0`（待 GCC 16.2.0 复测确认）。
+- 编译器、版本与实际输出待在 GCC 16.2.0 环境执行后填入 docs/D-M3-统计与图表验证记录.md。
 
-预期汇总行：
-D M3 checks 187, failures 0
+预期汇总行（静态断言点数，待实测确认）：
+D M3 checks 212, failures 0
 
 关键指标预期表：
 | 分组 | 场景 | 预期 |
@@ -14,7 +15,7 @@ D M3 checks 187, failures 0
 | 单科扩展 | E01 数学 | validCount=4、平均 103.5、最高 150、最低 0、得分率 0.69、及格率 0.75、五档 1/0/0/2/1 |
 | 单科扩展 | E01 语文 | validCount=5、平均 97.2、最高 150、最低 0、五档 1/1/2/0/1 |
 | 单科扩展 | 两入口一致 | ExamStats.subjects 与 calcSubjectStats 九科全部字段一致 |
-| 单科扩展 | E02 不考科目 | fullScore=0、validCount=0、maxScore/minScore/distribution 全 0，仍按九科占位 |
+| 单科扩展 | E02 不考科目 | 先按 E02 重算 calcSubjectStats 返回 9；物理/化学下标正确、fullScore=0、validCount=0、maxScore/minScore/distribution 全 0，仍按九科占位 |
 | 边界 | 小数满分 100.50 | 12 人，五档 3/2/2/2/3，及格 9/12=0.75，最高 100.50、最低 0 |
 | 边界 | 单人 72.50 | validCount=1、最高=最低=72.50（非固定 0）、五档 0/0/1/0/0 |
 | 边界 | 输出重用 | 有效考试后接无效考试/空学生，新旧字段完全清零；计入科目保留满分 |
@@ -36,5 +37,8 @@ D M3 checks 187, failures 0
 | 对象隔离 | 全体/班级/个人 | E01 语文有效人数 5 / 3 / 1，互不混用；无效对象/考试/空数组/容量≤0 返回 0；容量 4 返回前 4 科 |
 | 双组雷达 | 成功与转义 | 固定九科双系列与图例，标题/姓名/班级完整转义，有效零分标 0.0%，安全覆盖已有文件 |
 | 双组雷达 | 失败路径 | 空指针、count<=0、全无数据、非法/重复科目、不可写路径返回 false；无数据系列画空心点，九轴不误标 |
+| 文件保护 | 相邻文件与残留 | 预置 test.html / test.html.tmp / test.html.bak 占位文件，导出后目标更新、相邻两文件内容不变、无 `.dchart-` 临时/备份残留 |
+| 接口边界 | 非法数值与重复科目 | 趋势图有效点 rate=NaN 返回 false；单组雷达重复科目、非法数值返回 false；失败后旧文件不变 |
+| 中文路径 | UTF-8 文件名 | 中文.html、含空格中文路径导出成功并按预期名称落盘，已存在文件可安全覆盖 |
 
-接口依据：docs/M3-公共接口与口径.md 第 3、5 节；包含 calcStudentSubjectRates、calcClassSubjectRates 与双组 exportRadarHtml 重载的 57 项新增断言。
+接口依据：docs/M3-公共接口与口径.md 第 3、5 节；包含 calcStudentSubjectRates、calcClassSubjectRates 与双组 exportRadarHtml 重载，以及本轮新增的文件保护、中文路径与非法输入断言。

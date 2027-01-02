@@ -12,7 +12,7 @@
 | `include/service_stat.h` | `SubjectRate` 末尾追加 `maxScore`、`minScore`、`distribution[5]`；新增 `calcStudentSubjectRates`、`calcClassSubjectRates` 声明；原有字段顺序与含义不变 | `docs/M3-公共接口与口径.md` 第 2、3 节；A M3 说明第 2、3 节 |
 | `src/service_stat.cpp` | 扩展 `fillSubjectRate`/`resetExamStats` 为可筛选人群的 `fillSubjectRateFor`；实现 `calcStudentSubjectRates`、`calcClassSubjectRates`、`calcStudentTrend`、`calcClassTrend`、`findWeakSubjects`、`rankProgress`；总分与单科五档、及格线改为两位小数整数交叉比较 | `docs/M3-公共接口与口径.md` 第 2、3、4 节；`D-统计口径说明.md` |
 | `include/chart.h` / `src/chart.cpp` | 新建 `src/chart.cpp`，实现 `exportTrendHtml`、单组 `exportRadarHtml` 与个人/班级双组 `exportRadarHtml` 重载 | `docs/M3-公共接口与口径.md` 第 5 节；`D-图表输出规格.md` |
-| `tests/d-m3.cpp` | 真实 C++ 验证程序，预期 187 项检查（原 130 项 + 2026-12-28 新增 57 项） | A M3 说明第 7 节；`tests/d-m3-expected.txt` |
+| `tests/d-m3.cpp` | 真实 C++ 验证程序；2026-12-28 版 187 项，2027-01-02 修正输入并新增断言后静态 212 项 | A M3 说明第 7 节；`tests/d-m3-expected.txt` |
 | `tools/test-d-m3.ps1` | 编译运行脚本（支持 `-Compiler`） | 复用 `tools/test-d-m2.ps1` 风格 |
 | `tests/d-m3-expected.txt` | 手算预期对照与关键指标表 | 与 `tests/d-m3.cpp` 断言一致 |
 | D 的口径/图表/字段/接口/验证文档 | 更新为 M3 生效状态并标注确认来源 | A M3 说明第 8 节；`docs/M3-公共接口与口径.md` |
@@ -61,6 +61,41 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\test-d-m3.ps1 -Compi
 
 - 2026-12-23 A 组长复核：GCC 16.2.0 编译真实 `src/list.cpp`、`src/service_stat.cpp`、`tests/d-m2.cpp`，实际输出 `D M2 checks 119, failures 0`。M3 改动后需重跑该 119 项回归。
 - 2026-12-22 A 组长复核：26 项样例与边界检查通过（范围以 A 本地测试源码为准）。
+
+### 3.5 2027-01-02 M3 整合任务本轮核查与改动
+
+**版本**：本地基线 `955e336`（任务书所列 `4381725` 不在本地仓库）；按任务书要求先确认问题在当前版本仍可复现，再修改。
+
+**正式模块修改（D 负责）**
+1. `src/chart.cpp` 文件保护：`writeFileSafely` 不再使用固定 `path + ".tmp"` / `path + ".bak"`，改为「时间刻度 + 进程内计数 + 64 次候选探测」生成本轮独占 `.dchart-<stamp>-<n>.tmp/.bak`；只清理本轮创建的文件，绝不删除或覆盖同目录无关占位文件；写入/关闭/替换失败时恢复已有目标。
+2. `src/chart.cpp` 中文路径：Windows 下用 `MultiByteToWideChar(CP_UTF8)` 转 UTF-16，统一走 `_wfopen` / `_wremove` / `_wrename`，修复 `中文.html` 显示成功但磁盘文件名乱码；非 Windows 保持字节路径。
+3. `src/chart.cpp` 接口边界：`exportTrendHtml` 校验有效点 `rate` 为有限数；单组 `exportRadarHtml` 与双组一致校验重复科目、非法数值与负人数，并按 `subject` 下标归一化到固定九轴，九轴顺序与缺项处理一致。
+4. `src/service_stat.cpp` 排序规范：按 README 第 17、98 行禁用 `vector`、`std::stable_sort`、`std::sort`，`orderedExams`、`examTotalRanks`、`rankProgress` 改为调用者提供的原生数组 + 手写稳定插入排序，同日顺序、并列跳号、进退步同值按学号与主链顺序不变。
+
+**两套测试的过时预期与错误输入（先核对测试再改实现）**
+- `tests/d-m3.cpp` 共 9 项失败的两处输入原因：
+  1. `verifySubjectExt` 在 E01 检查后未重新调用 `calcSubjectStats(..., "E02", ...)`，仍用 `arr` 中的 E01 数据断言 E02 物理/化学不考（1 项失败）。已补 E02 重算并分别断言物理、化学的下标、有效人数、满分、最高最低和五档。
+  2. `verifyBoundaries` 的 T1 12 人循环 `makeBlank(sc, hs)` 后误加 `makeFull(hs)`，把九科都标成有成绩，使 8 项「其余八科计入但无人有成绩」断言失败。已改为仅 `hs[0] = true; sc[0] = values[i];`，保留其他完整零分用例，并清理未使用的 `exams` 参数与调用点。
+- `tests/d-m2.cpp` 的 `verifyM3Placeholders` 仍按 M3 占位断言返回 0（2 项失败）。已改名为 `verifyM3Behavior` 并换成真实行为断言：个人 20230101 总分趋势 3 点（899/752/750.75，名次均第 2）、班级计科2301 平均（1949/3、704、2190.75/3，`rank=0`）、E01 薄弱科阈值 0.60→0 科 / 0.65→仅语文、E01→E02 进退步输出捕获（20230102 4→3 前进 1，汇总前进 1/后退 0/持平 2）。
+- 新增 `verifyChartProtectionAndBoundaries`（20 项断言）：相邻 `.tmp/.bak` 保护、无 `.dchart-` 残留、趋势图 NaN `rate`、单组雷达重复科目与非法数值、失败后旧文件不变、中文/空格路径导出与覆盖。
+
+**本轮静态校验（明确非实测）**
+- `tree-sitter-cpp` 解析 6 个源码/头文件：**全部无 ERROR / missing 节点**（过程中发现 `new const ExamNode*[examCap]` 解析歧义，已用 `using ExamPtr = const ExamNode*;` 规避）。
+- README 禁用符号扫描：`src/service_stat.cpp`、`src/chart.cpp` **0 命中**。
+- AST 断言点数：`tests/d-m2.cpp` 121 → **130**（净 +9）；`tests/d-m3.cpp` 190 → **212**（净 +22）。历史实测 119 / 187 为旧版汇总行，不得当作本轮结果。
+- Python 按同一口径复算 M2 新增期望（个人/班级趋势、名次、薄弱科阈值）与 M3 两处修正：**全部与断言一致**。
+
+**本轮执行环境与待补实测**
+- 本机 `PATH` 与项目配置路径均无 `g++`/`clang++`，未产生本轮真实 C++ 运行输出；浏览器离线打开与 B 的 `tests/b-m3-data/` 联调同样待完成。
+- 复跑命令（项目根目录，GCC 16.2.0）：
+
+```powershell
+g++ --version
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\test-d-m2.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\test-d-m3.ps1
+```
+
+- 通过判定：无 FAIL 行、退出码 0、末行分别为 `D M2 checks 130, failures 0` 与 `D M3 checks 212, failures 0`（以实测数为准）；图表实看 `build/d-m3-tests/out/` 下的 `trend.html`、`radar.html`、`dual-radar.html`、`dual-zero.html`。
 
 ## 4. 关键手算对照（摘录，完整见 tests/d-m3-expected.txt）
 
@@ -197,9 +232,34 @@ int wn = stats::findWeakSubjects(students, exams, examId, 0.6, weak, SUBJECT_COU
 stats::rankProgress(students, exams, firstExamId, secondExamId);
 ```
 
+## 6A. 本人函数清单、调用关系与关键边界（供 A 绘制调用关系图）
+
+**公开函数（`include/service_stat.h` → `src/service_stat.cpp`，`namespace stats`）**
+| 函数 | 主要调用关系 | 关键算法与边界 |
+|---|---|---|
+| `calcExamStats` | `resetExamStats` → `fillSubjectRate` × 9；`totalFullScore`、`isCompleteForExam`、`scoreKey`、`passedByKey`、`rateBucketByKey` | 仅考试不存在时全清零；总分人群为完整成绩者，九科按全体单科口径填充；无除零 |
+| `calcSubjectStats` | `fillSubjectRate` × `min(maxOut,9)` | 考试不存在 / 空指针 / 容量≤0 返回 0；计入但无成绩保留满分、`validCount=0` |
+| `calcStudentSubjectRates` | `fillSubjectRateFor`（按 `s == student` 筛选） | 返回 `min(maxOut,9)`；个人有效单科人数 1，平均=最高=最低=本人分 |
+| `calcClassSubjectRates` | `fillSubjectRateFor`（按 `className` 筛选） | 返回 `min(maxOut,9)`；班级不存在返回 0 |
+| `calcStudentTrend` | `orderedExams` → `isCompleteForExam` / `personalTotalRank` / `totalFullScore` | 日期升序同日编号字典序；无数据 `rank=-1`、单科与班级有效点 `rank=0`、个人总分名次两位小数并列跳号 |
+| `calcClassTrend` | `orderedExams` → `isCompleteForExam` / `totalFullScore` | 班级总分按完整人群、单科按本科有效人群；主链顺序不变 |
+| `findWeakSubjects` | `calcSubjectStats` | 阈值 `[0,1]`（含 NaN 返回 0），`rate < threshold - 1e-12` |
+| `rankProgress` | `examTotalRanks` × 2 → `findRank` | 进步值 = 前场名次 − 后场名次；降序、同值学号字典序；手写稳定插入排序 |
+
+**内部辅助（`src/service_stat.cpp` 匿名命名空间）**：`scoreKey`、`totalFullScore`、`isCompleteForExam`、`rateBucketByKey`、`passedByKey`、`resetSubjectRate`、`fillSubjectRateFor`、`fillSubjectRate`、`resetExamStats`、`orderedExams`、`personalTotalRank`、`examTotalRanks`、`findRank`、`ExamPtr`。全部使用原生数组与手写稳定插入排序，不使用 STL 容器与排序算法。
+
+**公开函数（`include/chart.h` → `src/chart.cpp`，`namespace chart`）**
+| 函数 | 主要调用关系 | 关键算法与边界 |
+|---|---|---|
+| `exportTrendHtml` | `escapeHtml`、`fmt1`、`clampValue`、`writeFileSafely` | 有效点 `averageScore`/`rate` 必须有限；`rank<0` 空心断线；`count<=0`、空指针、全无有效数据、写入失败返回 `false` |
+| `exportRadarHtml`（单组） | `escapeHtml`、`fmt1`、`clampValue`、`writeFileSafely` | 按 `subject` 归一化到固定九轴；校验重复科目、非法数值、负人数；`validCount==0` 标"无数据" |
+| `exportRadarHtml`（双组） | `escapeHtml`、`fmt1`、`clampValue`、`writeFileSafely` | 两组按 `subject` 归一化九轴；蓝实线个人 + 橙虚线班级；两组同科均无数据时轴标签加"（无数据）" |
+
+**图表内部辅助（`src/chart.cpp` 匿名命名空间）**：`escapeHtml`、`clampValue`、`fmt1`、`toNativePath`、`nativeFileExists`、`nativeRemove`、`nativeRename`、`nativeOpenWrite`、`uniqueStamp`、`pickExclusiveNames`、`writeFileSafely`。`writeFileSafely` 使用本轮独占 `.dchart-<stamp>-<n>.tmp/.bak`，Windows 下走 UTF-16 宽字符 API，失败时只清理本轮文件并恢复已有目标。
+
 ## 7. 遗留事项与本人提交
 
 - 个人/班级九科结果与双组雷达重载已按 `docs/M3-公共接口与口径.md` 补齐，待 C 在正式菜单接入并做全流程联调。
-- 待 A 在 GCC 16.2.0 环境运行 `tools/test-d-m2.ps1`（119 项回归）与 `tools/test-d-m3.ps1`（187 项），记录实际输出与编译器版本；D 在浏览器检查代表性趋势图、单组与双组雷达的文字、坐标、图例、零分/缺考与离线效果。
+- 待在 GCC 16.2.0 环境运行 `tools/test-d-m2.ps1`（静态 130 项）与 `tools/test-d-m3.ps1`（静态 212 项），记录实际输出与编译器版本；D 在浏览器检查代表性趋势图、单组与双组雷达的文字、坐标、图例、零分/缺考与离线效果；B 的 `tests/b-m3-data/` 到位后对照 `docs/演示场景索引.md` 复查 E1 完整总分 7 人、五档 2/1/1/1/2、0001 在 E1→E2 从第 5 到第 2、E5 无有效点（当前标为待联调）。
 - 全项目正式构建命令需把 `src/chart.cpp` 一并加入（M2 阶段 C 文档中的七文件命令尚未包含该文件），否则图表接口会出现 `undefined reference`。
 - 本次改动需由吴宇萱本人复核并用自己的 Git 账号提交，提交后把 commit hash 填入此处并同步给 A/C。
