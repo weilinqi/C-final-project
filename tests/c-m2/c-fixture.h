@@ -1,5 +1,5 @@
 // C 模块 M2 测试公共夹具：真实链表数据构造与输出捕获工具。
-// 只依赖 include/list.h 与 include/service_query.h，供 tests/c-m2.cpp、tests/c-menu.cpp 共用。
+// 只依赖 include/list.h 与 include/service_query.h，供 tests/c-m2/c-m2.cpp、tests/c-m2/c-menu.cpp 共用。
 // tests/c-integration.cpp 走 fileio 从文件加载，不需要本夹具。
 
 #pragma once

@@ -1,8 +1,8 @@
 // C 模块 M2 集成回归程序：自选目录加载 → 修改 → 主动保存 → 重启重读 → 数据与总分一致。
 // 使用真实 src/list.cpp、src/service_query.cpp、src/fileio.cpp（B 的加载保存契约）。
 //
-// 专用数据位于 tests/c-data/（E04 无任何成绩记录、E05 只有全缺考记录），
-// 由 tools/test-c-integration.ps1 复制到 build/c-integration-data 后作为 argv[1] 传入。
+// 专用数据位于 tests/c-m2/c-data/（E04 无任何成绩记录、E05 只有全缺考记录），
+// 由 tools/test-c-m2.ps1 复制到 build/c-m2-tests/c-integration-data 后作为 argv[1] 传入。
 //
 // 说明：本程序第一轮读取并改动目录数据，因此每次运行前必须重新复制专用数据。
 

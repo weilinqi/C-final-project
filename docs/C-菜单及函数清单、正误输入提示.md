@@ -35,7 +35,7 @@
 | 5 排序 | 5.1 按总分 / 5.2 按单科 / 5.3 按学号 / 5.4 按姓名 | `query::sortStudentsByTotal` / `sortStudentsBySubject` / `sortStudentsById` / `sortStudentsByName` | C | 已实现 |
 | 6 排名 | 6.1 单场总分排名 / 6.2 单场单科排名 | `query::rankExam` / `rankExamBySubject` | C | 已实现 |
 | 7 统计 | 7.1 总分统计 / 7.2 单科统计 | `stats::calcExamStats` / `calcSubjectStats` | D 计算 + C 菜单 | 已接入（含单科最高/最低/五档） |
-| 8 分析与图表 | 8.1~8.6 | `stats::calcStudentTrend` / `calcClassTrend` / `findWeakSubjects` / `rankProgress`、`chart::exportTrendHtml` / `exportRadarHtml` | D | **M3**，当前输出 `分析与图表将在 M3 实现。` |
+| 8 分析与图表 | 8.1 个人趋势 / 8.2 班级趋势 / 8.3 学科强弱项 / 8.4 进步与退步榜 / 8.5 导出趋势图 / 8.6 导出雷达图（个人/班级/对比） | `stats::calcStudentTrend` / `calcClassTrend` / `calcSubjectStats` / `calcStudentSubjectRates` / `calcClassSubjectRates` / `findWeakSubjects` / `rankProgress`、`chart::exportTrendHtml` / `exportRadarHtml`（单组与双组重载） | D 计算 + C 菜单 | **M3 全部接入** |
 | 9 保存数据 | — | `fileio::saveAll`，由 `main.cpp` 处理 | B / A | 已实现（`handleMenuChoice` 不处理 9） |
 | 0 退出 | — | `main.cpp` 的菜单循环 `break` | A | 已实现（`handleMenuChoice` 不处理 0） |
 
@@ -244,7 +244,13 @@ Result updateExam(ExamList& exams,
 | 统计有效人数为 0 | `该场考试暂无有效成绩（有效人数 0）` |
 | 总分统计表头 | `=== E01 总分统计 ===`、`有效人数：`、`平均分：`、`最高分：`、`最低分：`、`及格率：75%`、`分数段分布（<60% / 60~70% / 70~80% / 80~90% / >=90%）：` |
 | 单科统计行 | `语文：有效人数=5  平均=97.2  最高=150  最低=0  满分=150  得分率=80%  及格率=80%` |
-| 菜单 8（M3 未接入） | `分析与图表将在 M3 实现。` |
+| 菜单 8 子菜单标题 | `--- 分析与图表 ---`（6 项 + `0. 返回上级`） |
+| 个人/班级趋势表头 | `=== 20230101 总分 成绩趋势（按考试日期升序）===`、`考试编号  考试名称  日期  得分  得分率  名次`；无数据行 `无数据`，无排名显示 `无排名` |
+| 强弱项表头 | `=== E01 全体 九科强弱项（强项>=90%、弱项<60%）===`；每行 `语文：有效人数=5  平均=97.2  满分=150  得分率=64.8%  状态=普通`，状态取 `强项 / 普通 / 弱项 / 无数据`；`弱项（得分率<60%）共 0 科` |
+| 进步退步榜 | 由 D 的 `stats::rankProgress` 直接输出：`进步榜：E01 -> E02` + 表头 + 每生一行 + `汇总：前进 1 人，后退 0 人，持平 2 人。` |
+| 导出成功 | `✅ 趋势图已导出：out/trend.html（3 个考试数据点，可直接用浏览器离线打开）` / `✅ 雷达图已导出：out/radar.html（E01，20230101，可用浏览器离线打开）` |
+| 导出失败 | `❌ 导出失败，请检查目录是否存在、是否可写，以及所选对象是否有有效数据` / `❌ 导出失败：该生该场没有可用成绩，或目录不存在、不可写` |
+| 对比雷达导出成功 | `✅ 对比雷达图已导出：out/radar-compare.html（E01，20230101 张三 vs 计科2301，可用浏览器离线打开）` |
 | 未知主菜单项 | `无效选择。` |
 
 > 约定：成功用 `✅`，失败用 `❌`，查询无结果必须出现「未找到」四字。比例一律从 0~1 换算成百分数显示。

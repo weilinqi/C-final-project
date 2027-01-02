@@ -3,7 +3,7 @@
 #include <iomanip>
 #include <iostream>
 #include <string>
-#include "chart.h"      // M3 图表导出，暂未使用
+#include "chart.h"      // M3 图表导出：exportTrendHtml / exportRadarHtml 单组与双组
 #include "service.h"    // 汇总头：query:: 与 stats::
 #include "ui_input.h"   // readInt / readLine / readScore / pauseScreen
 
@@ -233,6 +233,7 @@ namespace
     // ---------- 子菜单：学生维护 ----------
     void menuStudent(ExamList& exams, StudentList& students)
     {
+        (void)exams;   // 学生菜单不用考试数据，保留统一签名
         while (true)
         {
             std::cout << "\n--- 学生信息管理 ---\n"
@@ -739,6 +740,384 @@ namespace
         }
     }
 
+    // ---------- 子菜单：分析与图表（M3） ----------
+
+    // 读取趋势科目：0 表示总分，1~9 为单科
+    int readTrendSubject()
+    {
+        std::cout << "科目范围：0 总分";
+        for (int i = 0; i < SUBJECT_COUNT; ++i)
+        {
+            std::cout << "、" << (i + 1) << " " << SUBJECT_NAMES[i];
+        }
+        std::cout << "\n";
+        const int c = ui::readInt("请输入科目编号（0 总分 / 1-9 单科）：", 0, SUBJECT_COUNT);
+        return c == 0 ? ALL_SUBJECTS : c - 1;
+    }
+
+    // 趋势结果容量按当前考试数申请，由调用方用完 delete[]
+    TrendPoint* newTrendBuffer(const ExamList& exams, int& capacity)
+    {
+        capacity = exams.size();
+        const int size = capacity > 0 ? capacity : 1;
+        return new TrendPoint[size];
+    }
+
+    // 打印趋势表；withRank 为 true 时显示个人总分名次
+    void printTrendPoints(const ExamList& exams, const TrendPoint points[], int count,
+        const std::string& label, bool withRank)
+    {
+        std::cout << "\n=== " << label << " 成绩趋势（按考试日期升序）===\n";
+        if (count <= 0)
+        {
+            std::cout << "暂无趋势数据\n";
+            return;
+        }
+        std::cout << "考试编号  考试名称  日期  得分  得分率  名次\n";
+        for (int i = 0; i < count; ++i)
+        {
+            const ExamNode* exam = exams.find(points[i].examId);
+            const std::string examName = (exam == nullptr) ? "-" : exam->name;
+            const std::string examDate = (exam == nullptr) ? "-" : exam->date;
+            std::cout << points[i].examId << "  " << examName << "  " << examDate << "  ";
+            if (points[i].rank == -1)
+            {
+                std::cout << "无数据\n";
+                continue;
+            }
+            std::cout << points[i].averageScore << "  " << points[i].rate * 100.0 << "%  ";
+            if (!withRank)
+            {
+                std::cout << "无排名\n";
+            }
+            else if (points[i].rank > 0)
+            {
+                std::cout << "第 " << points[i].rank << " 名\n";
+            }
+            else
+            {
+                std::cout << "无排名\n";
+            }
+        }
+    }
+
+    // 得分率状态：强项 >=90%、弱项 <60%，无有效成绩为无数据
+    const char* rateStatusText(const SubjectRate& rate)
+    {
+        if (rate.validCount <= 0 || rate.fullScore <= 0.0)
+        {
+            return "无数据";
+        }
+        if (rate.rate >= 0.9)
+        {
+            return "强项";
+        }
+        if (rate.rate < 0.6)
+        {
+            return "弱项";
+        }
+        return "普通";
+    }
+
+    // 打印九科得分率与强/普通/弱/无数据状态
+    void printSubjectStatus(const SubjectRate rates[], int count, const std::string& title)
+    {
+        std::cout << "\n=== " << title << " 九科强弱项（强项>=90%、弱项<60%）===\n";
+        if (count <= 0)
+        {
+            std::cout << "暂无单科数据\n";
+            return;
+        }
+        for (int i = 0; i < count; ++i)
+        {
+            const SubjectRate& rate = rates[i];
+            std::cout << SUBJECT_NAMES[rate.subject] << "：";
+            if (rate.validCount <= 0 || rate.fullScore <= 0.0)
+            {
+                std::cout << "无数据\n";
+                continue;
+            }
+            std::cout << "有效人数=" << rate.validCount
+                << "  平均=" << rate.averageScore
+                << "  满分=" << rate.fullScore
+                << "  得分率=" << rate.rate * 100.0 << "%"
+                << "  状态=" << rateStatusText(rate) << "\n";
+        }
+    }
+
+    // 收集标题与路径后调用 D 的雷达图导出，并反馈实际文件位置
+    void exportRadarFor(const std::string& label, const SubjectRate rates[], int count,
+        const std::string& examId, const std::string& failHint)
+    {
+        const std::string title = ui::readLine("请输入图表标题：", false);
+        const std::string filePath = ui::readLine("请输入导出文件完整路径（如 out/radar.html）：", false);
+        if (chart::exportRadarHtml(filePath, title, label, rates, count))
+        {
+            std::cout << "✅ 雷达图已导出：" << filePath
+                << "（" << examId << "，" << label << "，可用浏览器离线打开）\n";
+        }
+        else
+        {
+            std::cout << "❌ 导出失败：" << failHint << "，或目录不存在、不可写\n";
+        }
+    }
+
+    // 8.6 第 3 项：个人与所属班级在同一场考试上的双组对比雷达图
+    void exportCompareRadar(const StudentList& students, const ExamList& exams)
+    {
+        const std::string studentId = readValidStudentId("请输入学号：");
+        const std::string examId = readValidExamId("请输入考试编号：");
+        const StudentNode* student = students.find(studentId);
+        if (student == nullptr || exams.find(examId) == nullptr)
+        {
+            std::cout << "❌ 未找到学生 " << studentId << " 或考试 " << examId << "\n";
+            return;
+        }
+        const std::string className = student->className;
+        SubjectRate studentRates[SUBJECT_COUNT];
+        SubjectRate classRates[SUBJECT_COUNT];
+        const int studentCount = stats::calcStudentSubjectRates(students, exams, studentId, examId,
+            studentRates, SUBJECT_COUNT);
+        const int classCount = stats::calcClassSubjectRates(students, exams, className, examId,
+            classRates, SUBJECT_COUNT);
+        if (studentCount <= 0 || classCount <= 0)
+        {
+            std::cout << "❌ 未找到 " << studentId << " 所在班级 " << className << " 的考试数据\n";
+            return;
+        }
+        const std::string studentLabel = studentId + " " + student->name;
+        const std::string title = ui::readLine("请输入图表标题：", false);
+        const std::string filePath = ui::readLine("请输入导出文件完整路径（如 out/radar-compare.html）：", false);
+        if (chart::exportRadarHtml(filePath, title, studentLabel, studentRates, className,
+            classRates, SUBJECT_COUNT))
+        {
+            std::cout << "✅ 对比雷达图已导出：" << filePath
+                << "（" << examId << "，" << studentLabel << " vs " << className
+                << "，可用浏览器离线打开）\n";
+        }
+        else
+        {
+            std::cout << "❌ 导出失败：该生或该班在该场没有可用成绩，或目录不存在、不可写\n";
+        }
+    }
+
+    void menuAnalysis(const ExamList& exams, const StudentList& students)
+    {
+        while (true)
+        {
+            std::cout << "\n--- 分析与图表 ---\n"
+                << "1. 个人成绩趋势\n"
+                << "2. 班级成绩趋势\n"
+                << "3. 学科强弱项\n"
+                << "4. 进步与退步榜\n"
+                << "5. 导出趋势图\n"
+                << "6. 导出雷达图\n"
+                << "0. 返回上级\n";
+            const int c = ui::readInt("请选择：", 0, 6);
+            if (c == 0)
+            {
+                return;
+            }
+            switch (c)
+            {
+            case 1:
+            {
+                const std::string studentId = readValidStudentId("请输入学号：");
+                const int subject = readTrendSubject();
+                if (students.find(studentId) == nullptr)
+                {
+                    std::cout << "❌ 未找到学生 " << studentId << "\n";
+                    break;
+                }
+                if (exams.size() == 0)
+                {
+                    std::cout << "❌ 当前没有考试，无法计算趋势\n";
+                    break;
+                }
+                int capacity = 0;
+                TrendPoint* points = newTrendBuffer(exams, capacity);
+                const int count = stats::calcStudentTrend(students, exams, studentId, subject,
+                    points, capacity);
+                const std::string subjectName = subject == ALL_SUBJECTS ? "总分" : SUBJECT_NAMES[subject];
+                printTrendPoints(exams, points, count, studentId + " " + subjectName, true);
+                delete[] points;
+                break;
+            }
+            case 2:
+            {
+                const std::string className = readValidText("请输入班级：");
+                const int subject = readTrendSubject();
+                if (exams.size() == 0)
+                {
+                    std::cout << "❌ 当前没有考试，无法计算趋势\n";
+                    break;
+                }
+                int capacity = 0;
+                TrendPoint* points = newTrendBuffer(exams, capacity);
+                const int count = stats::calcClassTrend(students, exams, className, subject,
+                    points, capacity);
+                if (count <= 0)
+                {
+                    std::cout << "❌ 未找到班级 " << className << "\n";
+                }
+                else
+                {
+                    const std::string subjectName = subject == ALL_SUBJECTS ? "总分" : SUBJECT_NAMES[subject];
+                    printTrendPoints(exams, points, count, className + " " + subjectName, false);
+                }
+                delete[] points;
+                break;
+            }
+            case 3:
+            {
+                std::cout << "\n--- 学科强弱项 ---\n"
+                    << "1. 全体学生\n" << "2. 指定班级\n" << "3. 指定学生\n" << "0. 返回\n";
+                const int scope = ui::readInt("请选择范围（0-3）：", 0, 3);
+                if (scope == 0)
+                {
+                    break;
+                }
+                const std::string examId = readValidExamId("请输入考试编号：");
+                if (exams.find(examId) == nullptr)
+                {
+                    std::cout << "❌ 未找到考试 " << examId << "\n";
+                    break;
+                }
+                if (scope == 1)
+                {
+                    SubjectRate rates[SUBJECT_COUNT];
+                    const int count = stats::calcSubjectStats(students, exams, examId, rates,
+                        SUBJECT_COUNT);
+                    printSubjectStatus(rates, count, examId + " 全体");
+                    SubjectRate weak[SUBJECT_COUNT];
+                    const int weakCount = stats::findWeakSubjects(students, exams, examId, 0.6,
+                        weak, SUBJECT_COUNT);
+                    std::cout << "弱项（得分率<60%）共 " << weakCount << " 科";
+                    for (int i = 0; i < weakCount; ++i)
+                    {
+                        std::cout << "、" << SUBJECT_NAMES[weak[i].subject];
+                    }
+                    std::cout << "\n";
+                    break;
+                }
+                SubjectRate rates[SUBJECT_COUNT];
+                if (scope == 2)
+                {
+                    const std::string className = readValidText("请输入班级：");
+                    const int count = stats::calcClassSubjectRates(students, exams, className, examId,
+                        rates, SUBJECT_COUNT);
+                    if (count <= 0)
+                    {
+                        std::cout << "❌ 未找到班级 " << className << "\n";
+                        break;
+                    }
+                    printSubjectStatus(rates, count, examId + " " + className);
+                    break;
+                }
+                const std::string studentId = readValidStudentId("请输入学号：");
+                const int count = stats::calcStudentSubjectRates(students, exams, studentId, examId,
+                    rates, SUBJECT_COUNT);
+                if (count <= 0)
+                {
+                    std::cout << "❌ 未找到学生 " << studentId << "\n";
+                    break;
+                }
+                printSubjectStatus(rates, count, examId + " " + studentId);
+                break;
+            }
+            case 4:
+            {
+                const std::string firstExamId = readValidExamId("请输入前一场考试编号：");
+                const std::string secondExamId = readValidExamId("请输入后一场考试编号：");
+                stats::rankProgress(students, exams, firstExamId, secondExamId);
+                break;
+            }
+            case 5:
+            {
+                std::cout << "\n导出对象：\n1. 个人趋势图\n2. 班级趋势图\n";
+                const int scope = ui::readInt("请选择（1-2）：", 1, 2);
+                const std::string target = (scope == 1)
+                    ? readValidStudentId("请输入学号：")
+                    : readValidText("请输入班级：");
+                const int subject = readTrendSubject();
+                if (exams.size() == 0)
+                {
+                    std::cout << "❌ 当前没有考试，无法导出趋势图\n";
+                    break;
+                }
+                int capacity = 0;
+                TrendPoint* points = newTrendBuffer(exams, capacity);
+                const int count = (scope == 1)
+                    ? stats::calcStudentTrend(students, exams, target, subject, points, capacity)
+                    : stats::calcClassTrend(students, exams, target, subject, points, capacity);
+                if (count <= 0)
+                {
+                    std::cout << "❌ " << (scope == 1 ? "未找到学生 " : "未找到班级 ") << target << "\n";
+                    delete[] points;
+                    break;
+                }
+                const std::string title = ui::readLine("请输入图表标题：", false);
+                const std::string filePath = ui::readLine("请输入导出文件完整路径（如 out/trend.html）：", false);
+                const bool exported = chart::exportTrendHtml(filePath, title, points, count);
+                delete[] points;
+                if (exported)
+                {
+                    std::cout << "✅ 趋势图已导出：" << filePath
+                        << "（" << count << " 个考试数据点，可直接用浏览器离线打开）\n";
+                }
+                else
+                {
+                    std::cout << "❌ 导出失败，请检查目录是否存在、是否可写，以及所选对象是否有有效数据\n";
+                }
+                break;
+            }
+            case 6:
+            {
+                std::cout << "\n导出对象：\n1. 个人九科雷达图\n2. 班级九科雷达图\n"
+                    << "3. 个人与所属班级同场对比\n";
+                const int scope = ui::readInt("请选择（1-3）：", 1, 3);
+                if (scope == 3)
+                {
+                    exportCompareRadar(students, exams);
+                    break;
+                }
+                SubjectRate rates[SUBJECT_COUNT];
+                if (scope == 1)
+                {
+                    const std::string studentId = readValidStudentId("请输入学号：");
+                    const std::string examId = readValidExamId("请输入考试编号：");
+                    const int count = stats::calcStudentSubjectRates(students, exams, studentId,
+                        examId, rates, SUBJECT_COUNT);
+                    if (count <= 0)
+                    {
+                        std::cout << "❌ 未找到学生 " << studentId << " 或考试 " << examId << "\n";
+                        break;
+                    }
+                    const StudentNode* student = students.find(studentId);
+                    const std::string label = (student == nullptr)
+                        ? studentId
+                        : studentId + " " + student->name;
+                    exportRadarFor(label, rates, count, examId, "该生该场没有可用成绩");
+                    break;
+                }
+                const std::string className = readValidText("请输入班级：");
+                const std::string examId = readValidExamId("请输入考试编号：");
+                const int count = stats::calcClassSubjectRates(students, exams, className, examId,
+                    rates, SUBJECT_COUNT);
+                if (count <= 0)
+                {
+                    std::cout << "❌ 未找到班级 " << className << " 或考试 " << examId << "\n";
+                    break;
+                }
+                exportRadarFor(className, rates, count, examId, "该班该场没有可用成绩");
+                break;
+            }
+            default: break;
+            }
+            ui::pauseScreen();
+        }
+    }
+
 }
 // namespace
 
@@ -787,7 +1166,7 @@ namespace ui
                 menuStat(exams, students);
             break;
         case 8:
-                std::cout << "分析与图表将在 M3 实现。\n";
+                menuAnalysis(exams, students);
             break;
         default:
                 std::cout << "无效选择。\n";
